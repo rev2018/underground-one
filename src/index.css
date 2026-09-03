@@ -1,0 +1,51 @@
+@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+:root {
+  /* Municipal operations palette — light, restrained, institutional */
+  --bg: #F4F6F8;
+  --surface: #FFFFFF;
+  --surface-2: #F8F9FB;
+  --surface-sunken: #EEF1F4;
+  --border: #D9DEE4;
+  --border-soft: #E6E9ED;
+
+  --text: #17212B;
+  --text-dim: #45505C;
+  --text-faint: #7C8896;
+
+  --accent: #2C5A8C;       /* muted municipal blue */
+  --accent-soft: #E9F0F7;
+  --accent-strong: #1E4569;
+
+  /* Utility locate colors — APWA / Call811 standard, used only where semantically needed */
+  --u-water: #2C6CA6;
+  --u-electric: #B3413A;
+  --u-gas: #B8862E;
+  --u-telecom: #B85E23;
+  --u-sewer: #3E7A4C;
+
+  --risk-critical: #B3413A;
+  --risk-high: #B8722E;
+  --risk-moderate: #A6841F;
+  --risk-low: #3E7A4C;
+}
+
+* { border-color: var(--border); }
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.font-mono { font-family: 'Roboto Mono', ui-monospace, monospace; }
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: #C4CBD3; border-radius: 2px; }
+
+.leaflet-container { background: #E8ECEF !important; font-family: 'Public Sans', sans-serif; }
+.leaflet-popup-content-wrapper { background: var(--surface); color: var(--text); border-radius: 2px; box-shadow: 0 1px 4px rgba(23,33,43,0.15); }
+.leaflet-popup-tip { background: var(--surface); }
+.leaflet-control-zoom a { color: var(--text) !important; }
