@@ -36,7 +36,7 @@ pipeline {
                 }
 
                 echo "Image: ${IMAGE_NAME}"
-                echo "Image Tag: ${IMAGE_TAG}"
+                echo "Image Tag: ${env.IMAGE_TAG}"
                 echo "Action: ${params.ACTION}"
                 echo "Port: ${params.PORT}"
                 echo "Simulate Failure: ${params.SIMULATE_FAILURE}"
