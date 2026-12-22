@@ -16,10 +16,19 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Build Docker Image
+      - name: Preserve Previous Image
+        run: |
+          if docker image inspect underground-one:latest >/dev/null 2>&1; then
+            docker tag underground-one:latest underground-one:previous
+            echo "Previous deployment image preserved."
+          else
+            echo "No previous image exists."
+          fi
+
+      - name: Build New Docker Image
         run: docker build --pull -t underground-one:latest .
 
-      - name: Deploy Container
+      - name: Deploy New Version
         run: |
           docker rm -f underground-one-container || true
           docker run -d \
