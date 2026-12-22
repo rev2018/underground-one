@@ -1,0 +1,36 @@
+
+name: Docker Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    name: Deploy Docker Container
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker Image
+        run: sudo docker build --pull -t underground-one:latest .
+
+      - name: Deploy Container
+        run: |
+          sudo docker rm -f underground-one-container || true
+          sudo docker run -d \
+            --name underground-one-container \
+            --restart unless-stopped \
+            -p 8080:80 \
+            underground-one:latest
+
+      - name: Verify Deployment
+        run: |
+          sleep 5
+          sudo docker ps
+          curl --fail http://localhost:8080
