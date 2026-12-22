@@ -1,33 +1,39 @@
 
-name: Docker Rollback
+name: Git Version Rollback
 
 on:
   workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: "Full commit SHA of the previous stable version"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   rollback:
-    name: Restore Previous Docker Version
+    name: Restore Previous Stable Version
     runs-on: self-hosted
 
     steps:
-      - name: Check Previous Image
-        run: |
-          docker image inspect underground-one:previous
+      - name: Checkout Stable Version
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
 
-      - name: Stop Current Deployment
+      - name: Build Previous Version
+        run: docker build --pull -t underground-one:rollback .
+
+      - name: Deploy Previous Version
         run: |
           docker rm -f underground-one-container || true
-
-      - name: Restore Previous Version
-        run: |
           docker run -d \
             --name underground-one-container \
             --restart unless-stopped \
             -p 8080:80 \
-            underground-one:previous
+            underground-one:rollback
 
       - name: Verify Rollback
         run: |
