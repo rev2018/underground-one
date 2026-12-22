@@ -12,6 +12,7 @@ pipeline {
         IMAGE_NAME = 'underground-one'
         CONTAINER_NAME = 'underground-one-container'
         PREVIOUS_IMAGE = ''
+        IMAGE_TAG = ''
     }
 
     triggers {
@@ -27,7 +28,15 @@ pipeline {
 
         stage('Variables') {
             steps {
+                script {
+                    env.IMAGE_TAG = sh(
+                        script: 'git rev-parse --short=12 HEAD',
+                        returnStdout: true
+                    ).trim()
+                }
+
                 echo "Image: ${IMAGE_NAME}"
+                echo "Image Tag: ${IMAGE_TAG}"
                 echo "Action: ${params.ACTION}"
                 echo "Port: ${params.PORT}"
                 echo "Simulate Failure: ${params.SIMULATE_FAILURE}"
@@ -61,7 +70,12 @@ pipeline {
 
         stage('Build') {
             steps {
-                sh 'docker build -t ${IMAGE_NAME}:latest .'
+                sh '''
+                docker build \
+                  -t "$IMAGE_NAME:$IMAGE_TAG" \
+                  -t "$IMAGE_NAME:latest" .
+                '''
+                echo "Docker image tagged with commit: ${IMAGE_TAG}"
             }
         }
 
@@ -75,7 +89,7 @@ pipeline {
 
                 docker run -d --restart unless-stopped \
                   --name "$CONTAINER_NAME" \
-                  -p ${PORT}:80 "$IMAGE_NAME":latest
+                  -p ${PORT}:80 "$IMAGE_NAME:$IMAGE_TAG"
                 '''
             }
         }
