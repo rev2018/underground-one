@@ -33,13 +33,13 @@ pipeline {
                         script: 'git rev-parse --short=12 HEAD',
                         returnStdout: true
                     ).trim()
-                }
 
-                echo "Image: ${IMAGE_NAME}"
-                echo "Image Tag: ${env.IMAGE_TAG}"
-                echo "Action: ${params.ACTION}"
-                echo "Port: ${params.PORT}"
-                echo "Simulate Failure: ${params.SIMULATE_FAILURE}"
+                    echo "Image: ${env.IMAGE_NAME}"
+                    echo "Image Tag: ${env.IMAGE_TAG}"
+                    echo "Action: ${params.ACTION}"
+                    echo "Port: ${params.PORT}"
+                    echo "Simulate Failure: ${params.SIMULATE_FAILURE}"
+                }
             }
         }
 
@@ -56,7 +56,7 @@ pipeline {
 
                     if (exists) {
                         env.PREVIOUS_IMAGE = sh(
-                            script: "docker inspect --format='{{.Image}}' \"${env.CONTAINER_NAME}\"",
+                            script: 'docker inspect --format="{{.Image}}" "$CONTAINER_NAME"',
                             returnStdout: true
                         ).trim()
 
@@ -70,12 +70,11 @@ pipeline {
 
         stage('Build') {
             steps {
-                sh '''
+                sh """
                 docker build \
-                  -t "$IMAGE_NAME:$IMAGE_TAG" \
-                  -t "$IMAGE_NAME:latest" .
-                '''
-                echo "Docker image tagged with commit: ${IMAGE_TAG}"
+                  -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} \
+                  -t ${env.IMAGE_NAME}:latest .
+                """
             }
         }
 
@@ -84,13 +83,14 @@ pipeline {
                 expression { params.ACTION == 'deploy' }
             }
             steps {
-                sh '''
-                docker rm -f "$CONTAINER_NAME" || true
+                sh """
+                docker rm -f ${env.CONTAINER_NAME} || true
 
                 docker run -d --restart unless-stopped \
-                  --name "$CONTAINER_NAME" \
-                  -p ${PORT}:80 "$IMAGE_NAME:$IMAGE_TAG"
-                '''
+                  --name ${env.CONTAINER_NAME} \
+                  -p ${params.PORT}:80 \
+                  ${env.IMAGE_NAME}:${env.IMAGE_TAG}
+                """
             }
         }
 
@@ -101,14 +101,13 @@ pipeline {
             steps {
                 script {
                     if (params.SIMULATE_FAILURE) {
-                        echo "Simulating health check failure."
                         error("Intentional failure for rollback testing.")
                     } else {
-                        sh '''
+                        sh """
                         sleep 5
-                        curl --fail http://localhost:${PORT}/
+                        curl --fail http://localhost:${params.PORT}/
                         echo "Application is healthy!"
-                        '''
+                        """
                     }
                 }
             }
@@ -116,18 +115,19 @@ pipeline {
                 failure {
                     script {
                         if (env.PREVIOUS_IMAGE?.trim()) {
-                            echo "Health check failed. Starting automatic rollback."
+                            echo "Starting automatic rollback."
 
-                            sh '''
-                            docker rm -f "$CONTAINER_NAME" || true
+                            sh """
+                            docker rm -f ${env.CONTAINER_NAME} || true
 
                             docker run -d --restart unless-stopped \
-                              --name "$CONTAINER_NAME" \
-                              -p ${PORT}:80 "$PREVIOUS_IMAGE"
+                              --name ${env.CONTAINER_NAME} \
+                              -p ${params.PORT}:80 \
+                              ${env.PREVIOUS_IMAGE}
 
                             sleep 5
-                            curl --fail http://localhost:${PORT}/
-                            '''
+                            curl --fail http://localhost:${params.PORT}/
+                            """
 
                             echo "Previous version restored successfully."
                         } else {
