@@ -1,0 +1,33 @@
+
+name: Docker Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Docker image tag to roll back to"
+        required: true
+        default: "underground-one:latest"
+        type: string
+
+jobs:
+  rollback:
+    name: Rollback Docker Deployment
+    runs-on: self-hosted
+
+    steps:
+      - name: Roll Back Container
+        run: |
+          docker image inspect "${{ inputs.image_tag }}"
+          docker rm -f underground-one-container || true
+          docker run -d \
+            --name underground-one-container \
+            --restart unless-stopped \
+            -p 8080:80 \
+            "${{ inputs.image_tag }}"
+
+      - name: Verify Rollback
+        run: |
+          sleep 5
+          docker ps
+          curl --fail http://localhost:8080
