@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -42,10 +43,23 @@ pipeline {
             }
             steps {
                 sh '''
-                docker rm -f underground-one-container || true
+                docker rm -f ${CONTAINER_NAME} || true
                 docker run -d --restart unless-stopped \
-                  --name underground-one-container \
-                  -p ${PORT}:80 underground-one:latest
+                  --name ${CONTAINER_NAME} \
+                  -p ${PORT}:80 ${IMAGE_NAME}:latest
+                '''
+            }
+        }
+
+        stage('Health Check') {
+            when {
+                expression { params.ACTION == 'deploy' }
+            }
+            steps {
+                sh '''
+                sleep 5
+                curl --fail http://localhost:${PORT}/
+                echo "Application is healthy!"
                 '''
             }
         }
