@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
   deploy:
@@ -18,12 +17,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Docker Image
-        run: sudo docker build --pull -t underground-one:latest .
+        run: docker build --pull -t underground-one:latest .
 
       - name: Deploy Container
         run: |
-          sudo docker rm -f underground-one-container || true
-          sudo docker run -d \
+          docker rm -f underground-one-container || true
+          docker run -d \
             --name underground-one-container \
             --restart unless-stopped \
             -p 8080:80 \
@@ -32,5 +31,5 @@ jobs:
       - name: Verify Deployment
         run: |
           sleep 5
-          sudo docker ps
+          docker ps
           curl --fail http://localhost:8080
