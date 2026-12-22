@@ -83,7 +83,6 @@ Recharts + Lucide icons. All data is local/seeded — no backend or paid APIs re
 
 ## Functional audit notes
 
-Testing Jenkins automatic trigger
 Every button, filter, toggle, and form submission was traced to a real state change: map
 layer toggles, road-detail actions, request analysis, conflict accept/reject/reschedule,
 coordination plan creation, notification navigation, and search all mutate or read from
@@ -91,3 +90,5 @@ the live app state. The one previously non-functional control found in this pass
 **"Suggest New Date"** in the Conflict Center — now opens an inline date picker that
 reschedules the underlying projects and re-runs the conflict engine live.
 
+Jenkins CI/CD automatic trigger test.
+Testing Jenkins automatic trigger
