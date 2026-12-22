@@ -13,6 +13,8 @@ pipeline {
         CONTAINER_NAME = 'underground-one-container'
         PREVIOUS_IMAGE = ''
         IMAGE_TAG = ''
+        DEPLOYMENT_STATUS = 'STARTED'
+        ROLLBACK_STATUS = 'NOT_REQUIRED'
     }
 
     triggers {
@@ -109,12 +111,17 @@ pipeline {
                         echo "Application is healthy!"
                         """
                     }
+
+                    env.DEPLOYMENT_STATUS = 'SUCCESS'
                 }
             }
             post {
                 failure {
                     script {
                         if (env.PREVIOUS_IMAGE?.trim()) {
+                            env.ROLLBACK_STATUS = 'ROLLBACK_FAILED'
+                            env.DEPLOYMENT_STATUS = 'FAILED'
+
                             echo "Starting automatic rollback."
 
                             sh """
@@ -129,11 +136,44 @@ pipeline {
                             curl --fail http://localhost:${params.PORT}/
                             """
 
+                            env.ROLLBACK_STATUS = 'SUCCESS'
+                            env.DEPLOYMENT_STATUS = 'ROLLED_BACK'
+
                             echo "Previous version restored successfully."
                         } else {
+                            env.ROLLBACK_STATUS = 'NO_PREVIOUS_VERSION'
+                            env.DEPLOYMENT_STATUS = 'FAILED'
+
                             echo "No previous version available for rollback."
                         }
                     }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            script {
+                if (params.ACTION == 'deploy') {
+                    if (env.DEPLOYMENT_STATUS == 'STARTED') {
+                        env.DEPLOYMENT_STATUS = 'FAILED'
+                    }
+
+                    sh '''
+                    echo "--------------------------------" >> deployment.log
+                    echo "Timestamp: $(date -Is)" >> deployment.log
+                    echo "Build: ${BUILD_NUMBER}" >> deployment.log
+                    echo "Commit: ${IMAGE_TAG}" >> deployment.log
+                    echo "Image: ${IMAGE_NAME}:${IMAGE_TAG}" >> deployment.log
+                    echo "Deployment Status: ${DEPLOYMENT_STATUS}" >> deployment.log
+                    echo "Rollback Status: ${ROLLBACK_STATUS}" >> deployment.log
+                    echo "Port: ${PORT}" >> deployment.log
+                    '''
+
+                    archiveArtifacts artifacts: 'deployment.log', allowEmptyArchive: true
+
+                    echo "Deployment log saved and archived."
                 }
             }
         }
