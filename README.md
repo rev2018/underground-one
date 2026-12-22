@@ -83,6 +83,7 @@ Recharts + Lucide icons. All data is local/seeded — no backend or paid APIs re
 
 ## Functional audit notes
 
+Testing Jenkins automatic trigger
 Every button, filter, toggle, and form submission was traced to a real state change: map
 layer toggles, road-detail actions, request analysis, conflict accept/reject/reschedule,
 coordination plan creation, notification navigation, and search all mutate or read from
