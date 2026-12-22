@@ -1,5 +1,5 @@
 
-name: Docker Deployment
+name: Docker Deployment with Automatic Rollback
 
 on:
   workflow_dispatch:
@@ -9,36 +9,76 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy Docker Container
+    name: Deploy and Auto Rollback
     runs-on: self-hosted
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Preserve Previous Image
+      - name: Build, Deploy and Verify
+        shell: bash
         run: |
-          if docker image inspect underground-one:latest >/dev/null 2>&1; then
-            docker tag underground-one:latest underground-one:previous
-            echo "Previous deployment image preserved."
-          else
-            echo "No previous image exists."
+          set -e
+
+          STATE_FILE="$HOME/.underground-one-last-good"
+          CURRENT_SHA="${GITHUB_SHA}"
+
+          # Use the last successful deployment.
+          # Initial fallback is the stable commit tested earlier.
+          PREVIOUS_SHA="5bf079e965cdbdb6bce807e01bd2d3976a040e7f"
+
+          if [ -f "$STATE_FILE" ]; then
+            PREVIOUS_SHA=$(cat "$STATE_FILE")
           fi
 
-      - name: Build New Docker Image
-        run: docker build --pull -t underground-one:latest .
+          echo "Previous stable version: $PREVIOUS_SHA"
+          echo "Deploying version: $CURRENT_SHA"
 
-      - name: Deploy New Version
-        run: |
+          docker build --pull -t underground-one:current .
+
           docker rm -f underground-one-container || true
+
           docker run -d \
             --name underground-one-container \
             --restart unless-stopped \
             -p 8080:80 \
-            underground-one:latest
+            underground-one:current
 
-      - name: Verify Deployment
-        run: |
-          sleep 5
-          docker ps
-          curl --fail http://localhost:8080
+          sleep 10
+
+          if curl --fail --silent http://localhost:8080 > /dev/null; then
+            echo "Deployment successful."
+            echo "$CURRENT_SHA" > "$STATE_FILE"
+          else
+            echo "Deployment failed. Starting automatic rollback."
+
+            docker rm -f underground-one-container || true
+
+            ROLLBACK_DIR=$(mktemp -d)
+            git archive "$PREVIOUS_SHA" | tar -x -C "$ROLLBACK_DIR"
+
+            docker build --pull \
+              -t underground-one:rollback \
+              "$ROLLBACK_DIR"
+
+            docker run -d \
+              --name underground-one-container \
+              --restart unless-stopped \
+              -p 8080:80 \
+              underground-one:rollback
+
+            sleep 10
+
+            if curl --fail --silent http://localhost:8080 > /dev/null; then
+              echo "Automatic rollback successful."
+            else
+              echo "Rollback also failed. Manual investigation required."
+              exit 1
+            fi
+
+            rm -rf "$ROLLBACK_DIR"
+            exit 1
+          fi
