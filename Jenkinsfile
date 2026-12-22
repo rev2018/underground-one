@@ -5,6 +5,7 @@ pipeline {
     parameters {
         choice(name: 'ACTION', choices: ['build', 'deploy'], description: 'Pipeline action')
         choice(name: 'PORT', choices: ['8080', '8082'], description: 'Deployment port')
+        booleanParam(name: 'SIMULATE_FAILURE', defaultValue: false, description: 'Test automatic rollback')
     }
 
     environment {
@@ -29,6 +30,7 @@ pipeline {
                 echo "Image: ${IMAGE_NAME}"
                 echo "Action: ${params.ACTION}"
                 echo "Port: ${params.PORT}"
+                echo "Simulate Failure: ${params.SIMULATE_FAILURE}"
             }
         }
 
@@ -83,11 +85,18 @@ pipeline {
                 expression { params.ACTION == 'deploy' }
             }
             steps {
-                sh '''
-                sleep 5
-                curl --fail http://localhost:${PORT}/
-                echo "Application is healthy!"
-                '''
+                script {
+                    if (params.SIMULATE_FAILURE) {
+                        echo "Simulating health check failure."
+                        error("Intentional failure for rollback testing.")
+                    } else {
+                        sh '''
+                        sleep 5
+                        curl --fail http://localhost:${PORT}/
+                        echo "Application is healthy!"
+                        '''
+                    }
+                }
             }
             post {
                 failure {
