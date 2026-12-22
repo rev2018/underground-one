@@ -10,6 +10,7 @@ pipeline {
     environment {
         IMAGE_NAME = 'underground-one'
         CONTAINER_NAME = 'underground-one-container'
+        PREVIOUS_IMAGE = ''
     }
 
     triggers {
@@ -31,9 +32,34 @@ pipeline {
             }
         }
 
+        stage('Backup Previous Version') {
+            when {
+                expression { params.ACTION == 'deploy' }
+            }
+            steps {
+                script {
+                    def exists = sh(
+                        script: 'docker inspect "$CONTAINER_NAME" >/dev/null 2>&1',
+                        returnStatus: true
+                    ) == 0
+
+                    if (exists) {
+                        env.PREVIOUS_IMAGE = sh(
+                            script: "docker inspect --format='{{.Image}}' \"${env.CONTAINER_NAME}\"",
+                            returnStdout: true
+                        ).trim()
+
+                        echo "Previous image saved: ${env.PREVIOUS_IMAGE}"
+                    } else {
+                        echo "No previous deployment found."
+                    }
+                }
+            }
+        }
+
         stage('Build') {
             steps {
-                sh 'docker build -t underground-one:latest .'
+                sh 'docker build -t ${IMAGE_NAME}:latest .'
             }
         }
 
@@ -43,10 +69,11 @@ pipeline {
             }
             steps {
                 sh '''
-                docker rm -f ${CONTAINER_NAME} || true
+                docker rm -f "$CONTAINER_NAME" || true
+
                 docker run -d --restart unless-stopped \
-                  --name ${CONTAINER_NAME} \
-                  -p ${PORT}:80 ${IMAGE_NAME}:latest
+                  --name "$CONTAINER_NAME" \
+                  -p ${PORT}:80 "$IMAGE_NAME":latest
                 '''
             }
         }
@@ -61,6 +88,30 @@ pipeline {
                 curl --fail http://localhost:${PORT}/
                 echo "Application is healthy!"
                 '''
+            }
+            post {
+                failure {
+                    script {
+                        if (env.PREVIOUS_IMAGE?.trim()) {
+                            echo "Health check failed. Starting automatic rollback."
+
+                            sh '''
+                            docker rm -f "$CONTAINER_NAME" || true
+
+                            docker run -d --restart unless-stopped \
+                              --name "$CONTAINER_NAME" \
+                              -p ${PORT}:80 "$PREVIOUS_IMAGE"
+
+                            sleep 5
+                            curl --fail http://localhost:${PORT}/
+                            '''
+
+                            echo "Previous version restored successfully."
+                        } else {
+                            echo "No previous version available for rollback."
+                        }
+                    }
+                }
             }
         }
     }
