@@ -107,7 +107,19 @@ pipeline {
                     } else {
                         sh """
                         sleep 5
+
+                        echo "Checking Docker container status..."
+
+                        if [ "\$(docker inspect --format='{{.State.Running}}' "\$CONTAINER_NAME")" != "true" ]; then
+                            echo "ERROR: Container is not running!"
+                            exit 1
+                        fi
+
+                        echo "Container is running successfully!"
+
+                        echo "Checking application HTTP response..."
                         curl --fail http://localhost:${params.PORT}/
+
                         echo "Application is healthy!"
                         """
                     }
@@ -133,6 +145,12 @@ pipeline {
                               ${env.PREVIOUS_IMAGE}
 
                             sleep 5
+
+                            if [ "\$(docker inspect --format='{{.State.Running}}' "\$CONTAINER_NAME")" != "true" ]; then
+                                echo "Rollback container is not running!"
+                                exit 1
+                            fi
+
                             curl --fail http://localhost:${params.PORT}/
                             """
 
