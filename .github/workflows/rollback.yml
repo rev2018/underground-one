@@ -3,28 +3,31 @@ name: Docker Rollback
 
 on:
   workflow_dispatch:
-    inputs:
-      image_tag:
-        description: "Docker image tag to roll back to"
-        required: true
-        default: "underground-one:latest"
-        type: string
+
+permissions:
+  contents: read
 
 jobs:
   rollback:
-    name: Rollback Docker Deployment
+    name: Restore Previous Docker Version
     runs-on: self-hosted
 
     steps:
-      - name: Roll Back Container
+      - name: Check Previous Image
         run: |
-          docker image inspect "${{ inputs.image_tag }}"
+          docker image inspect underground-one:previous
+
+      - name: Stop Current Deployment
+        run: |
           docker rm -f underground-one-container || true
+
+      - name: Restore Previous Version
+        run: |
           docker run -d \
             --name underground-one-container \
             --restart unless-stopped \
             -p 8080:80 \
-            "${{ inputs.image_tag }}"
+            underground-one:previous
 
       - name: Verify Rollback
         run: |
