@@ -150,6 +150,19 @@ pipeline {
                 }
             }
         }
+
+        stage('Docker Cleanup') {
+            when {
+                expression { params.ACTION == 'deploy' }
+            }
+            steps {
+                echo "Removing dangling Docker images..."
+
+                sh 'docker image prune -f'
+
+                echo "Docker cleanup completed successfully."
+            }
+        }
     }
 
     post {
