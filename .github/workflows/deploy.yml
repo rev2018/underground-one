@@ -3,6 +3,12 @@ name: Docker Deployment with Automatic Rollback
 
 on:
   workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: "Simulate deployment failure to test rollback"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,22 +26,26 @@ jobs:
 
       - name: Build, Deploy and Verify
         shell: bash
+        env:
+          SIMULATE_FAILURE: ${{ inputs.simulate_failure }}
+          CURRENT_SHA: ${{ github.sha }}
         run: |
           set -e
 
           STATE_FILE="$HOME/.underground-one-last-good"
-          CURRENT_SHA="${GITHUB_SHA}"
-
-          # Use the last successful deployment.
-          # Initial fallback is the stable commit tested earlier.
-          PREVIOUS_SHA="5bf079e965cdbdb6bce807e01bd2d3976a040e7f"
+          PREVIOUS_SHA=""
 
           if [ -f "$STATE_FILE" ]; then
             PREVIOUS_SHA=$(cat "$STATE_FILE")
           fi
 
-          echo "Previous stable version: $PREVIOUS_SHA"
-          echo "Deploying version: $CURRENT_SHA"
+          if [ -z "$PREVIOUS_SHA" ]; then
+            echo "No previous stable commit recorded."
+            exit 1
+          fi
+
+          echo "Previous stable commit: $PREVIOUS_SHA"
+          echo "Deploying: $CURRENT_SHA"
 
           docker build --pull -t underground-one:current .
 
@@ -49,9 +59,17 @@ jobs:
 
           sleep 10
 
-          if curl --fail --silent http://localhost:8080 > /dev/null; then
-            echo "Deployment successful."
+          HEALTHY=false
+
+          if [ "$SIMULATE_FAILURE" = "true" ]; then
+            echo "TEST MODE: Simulating a failed health check."
+          elif curl --fail --silent http://localhost:8080 > /dev/null; then
+            HEALTHY=true
+          fi
+
+          if [ "$HEALTHY" = "true" ]; then
             echo "$CURRENT_SHA" > "$STATE_FILE"
+            echo "Deployment successful. Stable commit updated."
           else
             echo "Deployment failed. Starting automatic rollback."
 
@@ -74,11 +92,10 @@ jobs:
 
             if curl --fail --silent http://localhost:8080 > /dev/null; then
               echo "Automatic rollback successful."
+              rm -rf "$ROLLBACK_DIR"
             else
-              echo "Rollback also failed. Manual investigation required."
+              echo "Rollback failed. Manual investigation required."
+              rm -rf "$ROLLBACK_DIR"
               exit 1
             fi
-
-            rm -rf "$ROLLBACK_DIR"
-            exit 1
           fi
