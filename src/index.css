@@ -49,3 +49,52 @@ body {
 .leaflet-popup-content-wrapper { background: var(--surface); color: var(--text); border-radius: 2px; box-shadow: 0 1px 4px rgba(23,33,43,0.15); }
 .leaflet-popup-tip { background: var(--surface); }
 .leaflet-control-zoom a { color: var(--text) !important; }
+
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10171F;
+  --surface: #18222D;
+  --surface-2: #202D39;
+  --surface-sunken: #0D141B;
+  --border: #354453;
+  --border-soft: #2B3946;
+  --text: #E7EDF3;
+  --text-dim: #B5C0CB;
+  --text-faint: #8493A2;
+  --accent: #315B82;
+  --accent-soft: #26394B;
+  --accent-strong: #8DB7E2;
+  --u-water: #69A8E2;
+  --u-electric: #E37D76;
+  --u-gas: #E5BD6D;
+  --u-telecom: #E49A6A;
+  --u-sewer: #7DBB8A;
+  --risk-critical: #F07878;
+  --risk-high: #E7A16C;
+  --risk-moderate: #E4C36C;
+  --risk-low: #79C393;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+
+body, header, main, .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+:root[data-theme="dark"] .leaflet-tile-pane {
+  filter: brightness(0.72) invert(1) contrast(0.88) hue-rotate(180deg) saturate(0.65);
+}
+
+:root[data-theme="dark"] .leaflet-container { background: #10171F !important; }
+:root[data-theme="dark"] .leaflet-control-attribution,
+:root[data-theme="dark"] .leaflet-control-zoom a {
+  background: var(--surface) !important;
+  color: var(--text-dim) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] textarea {
+  color-scheme: dark;
+}

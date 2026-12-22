@@ -2,9 +2,25 @@ import { createContext, useContext, useMemo, useState, useEffect, type ReactNode
 import type { CoordinationPlan, NotificationItem, Project } from '../data/types';
 import { getCityBundle } from '../data/citySeed';
 import { CITIES, DEFAULT_CITY_ID, getCity, type CityMeta } from '../data/cities';
-import { detectConflicts, type ConflictGroup } from '../lib/engine';
+import { detectConflicts, daysSince, type ConflictGroup } from '../lib/engine';
+import { readStoredRecord, writeStoredValue } from '../lib/storage';
 
 const STORAGE_KEY = 'underground-one:selected-city';
+const THEME_STORAGE_KEY = 'underground-one:theme';
+const PROJECTS_STORAGE_KEY = 'underground-one:v2:projects';
+const PLANS_STORAGE_KEY = 'underground-one:v2:plans';
+const NOTIFICATIONS_STORAGE_KEY = 'underground-one:v2:notifications';
+
+type Theme = 'light' | 'dark';
+
+function loadInitialTheme(): Theme {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 interface AppState {
   city: CityMeta;
@@ -12,6 +28,8 @@ interface AppState {
   setCityId: (id: string) => void;
   cities: CityMeta[];
   isSwitchingCity: boolean;
+  theme: Theme;
+  toggleTheme: () => void;
 
   projects: Project[];
   conflicts: ConflictGroup[];
@@ -42,13 +60,13 @@ function seedNotifications(cityId: string, conflicts: ConflictGroup[]): Notifica
       type: 'critical',
       message: `Critical excavation conflict detected on ${c.road.name} — ${c.departments.length} departments overlapping.`,
       roadId: c.roadId,
-      timestamp: '2026-09-01T08:15:00',
+      timestamp: new Date().toISOString(),
       read: false,
     });
   }
-  const recentlyResurfaced = getCityBundle(cityId).roads.find((r) => {
-    const days = Math.round((new Date('2026-09-01').getTime() - new Date(r.lastResurfaced).getTime()) / 86400000);
-    return days < 90;
+  const recentlyResurfaced = getCityBundle(cityId).roads.find((road) => {
+    const days = daysSince(road.lastResurfaced);
+    return days >= 0 && days < 90;
   });
   if (recentlyResurfaced) {
     items.push({
@@ -57,7 +75,7 @@ function seedNotifications(cityId: string, conflicts: ConflictGroup[]): Notifica
       type: 'warning',
       message: `${recentlyResurfaced.name} was resurfaced recently — review pending requests nearby.`,
       roadId: recentlyResurfaced.id,
-      timestamp: '2026-09-01T07:40:00',
+      timestamp: new Date().toISOString(),
       read: false,
     });
   }
@@ -78,10 +96,11 @@ function loadInitialCityId(): string {
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [cityId, setCityIdState] = useState<string>(loadInitialCityId);
   const [isSwitchingCity, setIsSwitchingCity] = useState(false);
+  const [theme, setTheme] = useState<Theme>(loadInitialTheme);
 
-  const [projectsByCity, setProjectsByCity] = useState<Record<string, Project[]>>({});
-  const [plansByCity, setPlansByCity] = useState<Record<string, CoordinationPlan[]>>({});
-  const [notificationsByCity, setNotificationsByCity] = useState<Record<string, NotificationItem[]>>({});
+  const [projectsByCity, setProjectsByCity] = useState<Record<string, Project[]>>(() => readStoredRecord<Project[]>(PROJECTS_STORAGE_KEY));
+  const [plansByCity, setPlansByCity] = useState<Record<string, CoordinationPlan[]>>(() => readStoredRecord<CoordinationPlan[]>(PLANS_STORAGE_KEY));
+  const [notificationsByCity, setNotificationsByCity] = useState<Record<string, NotificationItem[]>>(() => readStoredRecord<NotificationItem[]>(NOTIFICATIONS_STORAGE_KEY));
 
   const city = getCity(cityId);
 
@@ -102,6 +121,19 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     ensureCityLoaded(cityId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    writeStoredValue(THEME_STORAGE_KEY, theme);
+  }, [theme]);
+
+  useEffect(() => writeStoredValue(PROJECTS_STORAGE_KEY, projectsByCity), [projectsByCity]);
+  useEffect(() => writeStoredValue(PLANS_STORAGE_KEY, plansByCity), [plansByCity]);
+  useEffect(() => writeStoredValue(NOTIFICATIONS_STORAGE_KEY, notificationsByCity), [notificationsByCity]);
+
+  function toggleTheme() {
+    setTheme((current) => current === 'light' ? 'dark' : 'light');
+  }
 
   function setCityId(id: string) {
     if (id === cityId) return;
@@ -128,10 +160,17 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }
 
   function addNotification(n: Omit<NotificationItem, 'id' | 'timestamp' | 'read' | 'cityId'>) {
+    const current = notificationsByCity[cityId] ?? [];
+    const highestId = current.reduce((highest, item) => {
+      const match = item.id.match(/^NOTIF-(\d+)$/);
+      return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+    const nextId = Math.max(notifSeq, highestId + 1);
+    notifSeq = nextId + 1;
     setNotificationsByCity((prev) => ({
       ...prev,
       [cityId]: [
-        { ...n, id: `NOTIF-${notifSeq++}`, cityId, timestamp: new Date().toISOString(), read: false },
+        { ...n, id: `NOTIF-${nextId}`, cityId, timestamp: new Date().toISOString(), read: false },
         ...(prev[cityId] ?? []),
       ],
     }));
@@ -140,11 +179,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   function createPlanFromConflict(conflict: ConflictGroup): CoordinationPlan {
     const currentPlans = plansByCity[cityId] ?? [];
     const existing = currentPlans.find(
-      (p) => p.roadId === conflict.roadId && p.projectIds.join() === conflict.projects.map((x) => x.id).join(),
+      (p) => p.roadId === conflict.roadId && p.projectIds.join() === conflict.projects.map((x) => x.id).join() && p.status !== 'Rejected',
     );
     if (existing) return existing;
+    const highestPlanId = currentPlans.reduce((highest, item) => {
+      const match = item.id.match(/^CO-(\d+)$/);
+      return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+    planSeq = Math.max(planSeq, highestPlanId + 1);
     const plan: CoordinationPlan = {
-      id: `CO-${String(planSeq++).padStart(4, '0')}`,
+      id: `CO-${String(planSeq++).padStart(4, '0')}`, 
       cityId,
       roadId: conflict.roadId,
       projectIds: conflict.projects.map((p) => p.id),
@@ -166,12 +210,25 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return plan;
   }
 
-  function respondToPlan(planId: string, status: CoordinationPlan['status']) {
+  function respondToPlan(planId: string, status: CoordinationPlan['status'], reason?: string) {
     const currentPlans = plansByCity[cityId] ?? [];
     const plan = currentPlans.find((p) => p.id === planId);
     setPlansByCity((prev) => ({
       ...prev,
-      [cityId]: (prev[cityId] ?? []).map((p) => (p.id === planId ? { ...p, status } : p)),
+      [cityId]: (prev[cityId] ?? []).map((p) => {
+        if (p.id !== planId) return p;
+        const departmentResponses = status === 'Coordination Approved'
+          ? Object.fromEntries(p.departments.map((department) => [department, 'Accepted'])) as CoordinationPlan['departmentResponses']
+          : status === 'Rejected'
+            ? Object.fromEntries(p.departments.map((department) => [department, 'Declined'])) as CoordinationPlan['departmentResponses']
+            : p.departmentResponses;
+        return {
+          ...p,
+          status,
+          departmentResponses,
+          ...(status === 'Rejected' && reason ? { rejectionReason: reason } : {}),
+        };
+      }),
     }));
     if (status === 'Coordination Approved' && plan) {
       setProjectsByCity((prev) => ({
@@ -188,10 +245,38 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }
 
   function rescheduleConflict(conflict: ConflictGroup, newStart: string, newEnd: string) {
-    const ids = new Set(conflict.projects.map((p) => p.id));
-    setProjectsByCity((prev) => ({
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const start = new Date(`${newStart}T00:00:00`);
+    const end = new Date(`${newEnd}T00:00:00`);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start < today || end < start) return;
+
+    const ids = new Set(conflict.projects.map((project) => project.id));
+    const currentProjects = projectsByCity[cityId] ?? getCityBundle(cityId).projects;
+    const updatedProjects = currentProjects.map((project) => ids.has(project.id)
+      ? { ...project, startDate: newStart, endDate: newEnd }
+      : project);
+    const updatedConflict = detectConflicts(updatedProjects).find((candidate) =>
+      candidate.roadId === conflict.roadId &&
+      candidate.projects.length === conflict.projects.length &&
+      candidate.projects.every((project) => ids.has(project.id))
+    );
+
+    setProjectsByCity((prev) => ({ ...prev, [cityId]: updatedProjects }));
+    setPlansByCity((prev) => ({
       ...prev,
-      [cityId]: (prev[cityId] ?? []).map((pr) => (ids.has(pr.id) ? { ...pr, startDate: newStart, endDate: newEnd } : pr)),
+      [cityId]: (prev[cityId] ?? []).map((plan) => {
+        const matches = plan.roadId === conflict.roadId && plan.projectIds.length === ids.size && plan.projectIds.every((id) => ids.has(id));
+        if (!matches) return plan;
+        return {
+          ...plan,
+          windowStart: newStart,
+          windowEnd: newEnd,
+          savingsLakh: updatedConflict?.savingsLakh ?? plan.savingsLakh,
+          disruptionBefore: updatedConflict?.disruptionBefore ?? plan.disruptionBefore,
+          disruptionAfter: updatedConflict?.disruptionAfter ?? plan.disruptionAfter,
+        };
+      }),
     }));
     addNotification({
       type: 'info',
@@ -220,6 +305,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     setCityId,
     cities: CITIES,
     isSwitchingCity,
+    theme,
+    toggleTheme,
     projects,
     conflicts,
     plans,

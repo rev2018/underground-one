@@ -16,7 +16,7 @@ export default function AssistantPanel() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>([
-    { role: 'assistant', text: 'I\'m the infrastructure assistant. Ask me about roads, conflicts, utilities, or coordination opportunities in this dataset.' },
+    { role: 'assistant', text: 'I\'m a rule-based demo assistant. I can summarize the generated roads, projects and modelled conflicts; I do not access live municipal systems or verified utility locations.' },
   ]);
   const { conflicts, cityId, city } = useAppStore();
 
@@ -44,7 +44,7 @@ export default function AssistantPanel() {
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
         >
           <div className="flex items-center justify-between px-3.5 py-3" style={{ borderBottom: '1px solid var(--border-soft)' }}>
-            <span className="text-[13px] font-semibold" style={{ color: 'var(--text)' }}>Infrastructure Assistant</span>
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--text)' }}>Infrastructure Assistant · Rule-based demo</span>
             <button onClick={() => setOpen(false)}><X size={16} style={{ color: 'var(--text-faint)' }} /></button>
           </div>
           <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">

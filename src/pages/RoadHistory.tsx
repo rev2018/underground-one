@@ -22,14 +22,14 @@ export default function RoadHistory() {
 
   const road = getRoad(roadId) ?? roads[0];
   const history = historyForRoad(road.id);
-  const months14Count = history.filter((h) => daysSince(h.date) < 425).length;
+  const months14Count = history.filter((h) => { const age = daysSince(h.date); return age >= 0 && age <= 425; }).length;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[19px] font-semibold" style={{ color: 'var(--text)' }}>Road Excavation History — {city.name}</h1>
-          <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Chronological excavation record for auditing repeated corridor works.</p>
+          <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Chronological generated demo entries for illustrating repeated-corridor analysis; not verified municipal work orders.</p>
         </div>
         <select
           value={roadId}
@@ -41,6 +41,9 @@ export default function RoadHistory() {
         </select>
       </div>
 
+      <div className="text-[11.5px] rounded-[4px] p-3" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text-faint)' }}>
+        Historical excavation entries below are generated demo records, not verified municipal work orders.
+      </div>
       <Panel title={road.name}>
         <div className="grid grid-cols-4 gap-4 text-[12.5px] mb-2">
           <div><div style={{ color: 'var(--text-faint)' }}>Road type</div><div style={{ color: 'var(--text)' }}>{road.type}</div></div>

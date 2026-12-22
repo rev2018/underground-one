@@ -41,17 +41,40 @@ function randInt(min: number, max: number, r: () => number): number {
   return Math.floor(r() * (max - min + 1)) + min;
 }
 
-const TODAY = new Date('2026-09-01');
+function localMidnight(date = new Date()): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function localDateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+const TODAY = localMidnight();
+const SCENARIO_ANCHOR = new Date(2026, 8, 1);
+
 function daysAgo(n: number): string {
   const d = new Date(TODAY);
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return localDateString(d);
 }
 function daysFromNow(n: number): string {
   const d = new Date(TODAY);
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return localDateString(d);
 }
+
+/** Preserve the demo scenario's relative schedule without retaining September 2026 dates. */
+function scenarioDate(dateIso: string, status: Project['status'], isStart: boolean): string {
+  if (status === 'Active') return isStart ? daysAgo(1) : daysFromNow(3);
+  const [year, month, day] = dateIso.split('-').map(Number);
+  const scenarioDateValue = new Date(year, month - 1, day);
+  const offset = Math.round((scenarioDateValue.getTime() - SCENARIO_ANCHOR.getTime()) / 86400000);
+  return daysFromNow(Math.max(2, offset));
+}
+
 
 // ---------------------------------------------------------------------------
 // Shared reference pools
@@ -124,6 +147,7 @@ function heroRoad(cityId: string, num: number, name: string, opts: Partial<Road>
     lastResurfaced: opts.lastResurfaced ?? daysAgo(200),
     path,
     center,
+    geometrySource: 'simulated',
   };
 }
 
@@ -134,9 +158,22 @@ function heroProject(
 ): Project {
   return {
     id: `${cityId}-PRJ-${String(seq.n++).padStart(4, '0')}`,
-    cityId, roadId, department, purpose, startDate, endDate, lengthM, depthM,
+    cityId,
+    roadId,
+    department,
+    purpose,
+    startDate: scenarioDate(startDate, status, true),
+    endDate: scenarioDate(endDate, status, false),
+    lengthM,
+    depthM,
     urgency: status === 'Active' ? 'High' : 'Normal',
-    contractor, description, status, estimatedCostLakh: costLakh,
+    contractor,
+    description,
+    status,
+    estimatedCostLakh: costLakh,
+    startOffsetM: 50,
+    endOffsetM: 50 + lengthM,
+    locationSource: 'simulated',
   };
 }
 
@@ -159,7 +196,7 @@ function buildHero(cityId: string): HeroBundle {
         heroProject(cityId, seq, r42.id, 'Water', 'Repair', '2026-09-12', '2026-09-20', 140, 1.8, 'Pending Approval', 'Sunrise Pipeline Co.', 'Trunk main leak repair near Ashoka Marg junction.', 5.2),
         heroProject(cityId, seq, r42.id, 'Electricity', 'Replacement', '2026-09-15', '2026-09-18', 90, 1.1, 'Planned', 'Shakti Engineering Works', 'Underground HT cable replacement.', 4.1),
         heroProject(cityId, seq, r42.id, 'Gas', 'New Installation', '2026-09-18', '2026-09-21', 70, 1.6, 'Planned', 'Metro Civil Contractors', 'New PNG distribution line extension.', 3.9),
-        heroProject(cityId, seq, r42.id, 'Telecom', 'New Installation', '2026-09-22', '2026-09-25', 100, 1.3, 'Planned', 'Nagar Nirman Associates', 'Fibre-optic duct laying for broadband expansion.', 3.2),
+        heroProject(cityId, seq, r42.id, 'Telecom', 'New Installation', '2026-09-18', '2026-09-25', 100, 1.3, 'Planned', 'Nagar Nirman Associates', 'Fibre-optic duct laying for broadband expansion.', 3.2),
         heroProject(cityId, seq, r17.id, 'Water', 'Repair', '2026-09-05', '2026-09-09', 60, 1.7, 'Pending Approval', 'Bhardwaj Infra Pvt. Ltd.', 'Leakage repair near Lakeview junction.', 2.3),
         heroProject(cityId, seq, r31.id, 'Gas', 'Maintenance', '2026-09-10', '2026-09-14', 55, 1.9, 'Active', 'Metro Civil Contractors', 'Scheduled valve maintenance on industrial gas trunk.', 2.8),
         heroProject(cityId, seq, r31.id, 'Electricity', 'Repair', '2026-09-11', '2026-09-13', 40, 1.0, 'Active', 'Shakti Engineering Works', 'Fault repair on 11kV feeder cable.', 1.9),
@@ -237,7 +274,6 @@ function buildHero(cityId: string): HeroBundle {
       const name = pick(NAME_POOL, r);
       const road = heroRoad(cityId, num, name, { traffic: 'Very High', type: 'Major Arterial' }, [lat + (r() - 0.5) * 0.015, lng + (r() - 0.5) * 0.015]);
       const depts = [...DEPARTMENTS].sort(() => r() - 0.5).slice(0, 3);
-      const start = daysFromNow(randInt(5, 15, r));
       const projects = depts.map((d, i) =>
         heroProject(cityId, seq, road.id, d, pick(PURPOSES, r), daysFromNow(randInt(5, 12, r)), daysFromNow(randInt(13, 22, r)), randInt(50, 150, r), Math.round((0.9 + r() * 1.8) * 10) / 10, i === 0 ? 'Pending Approval' : 'Planned', pick(CONTRACTORS, r), `${d} works on ${name}.`, Math.round((1.5 + r() * 4) * 10) / 10),
       );
@@ -245,7 +281,6 @@ function buildHero(cityId: string): HeroBundle {
         heroHistory(cityId, seq, road.id, pick(DEPARTMENTS, r), daysAgo(randInt(200, 500, r)), pick(PURPOSES, r), randInt(40, 130, r)),
         heroHistory(cityId, seq, road.id, pick(DEPARTMENTS, r), daysAgo(randInt(50, 190, r)), pick(PURPOSES, r), randInt(40, 130, r)),
       ];
-      void start;
       return { roads: [road], projects, history };
     }
   }
@@ -298,6 +333,7 @@ export function getCityBundle(cityId: string): CityBundle {
       lastResurfaced: daysAgo(randInt(15, 900, r)),
       path: [[center[0] - dx, center[1] - dy], center, [center[0] + dx, center[1] + dy]],
       center,
+      geometrySource: 'simulated',
     });
   }
 
@@ -321,6 +357,7 @@ export function getCityBundle(cityId: string): CityBundle {
         condition: pick(CONDITIONS, r),
         lastMaintenance: daysAgo(randInt(30, 900, r)),
         risk: pick(RISKS, r),
+        dataSource: 'simulated',
       });
     }
   }
@@ -332,23 +369,47 @@ export function getCityBundle(cityId: string): CityBundle {
   for (let i = 0; i < 14; i++) {
     const road = pick(baseRoads.length ? baseRoads : roads, r);
     const dept = pick(DEPARTMENTS, r);
-    const startOffset = randInt(-40, 60, r);
-    const dur = randInt(3, 12, r);
+    const status = pick(statuses, r);
+    const durationDays = randInt(3, 12, r);
+    const lengthM = randInt(30, 180, r);
+    const maxOffset = Math.max(0, Math.floor(road.lengthKm * 1000 - lengthM));
+    const segmentStart = randInt(0, maxOffset, r);
+
+    // Keep demo project status and dates logically consistent.
+    let startDate: string;
+    let endDate: string;
+    if (status === 'Completed') {
+      const endDaysAgo = randInt(1, 90, r);
+      startDate = daysAgo(endDaysAgo + durationDays);
+      endDate = daysAgo(endDaysAgo);
+    } else if (status === 'Active') {
+      startDate = daysAgo(randInt(0, 3, r));
+      endDate = daysFromNow(randInt(2, 8, r));
+    } else {
+      const startInDays = randInt(2, 60, r);
+      startDate = daysFromNow(startInDays);
+      endDate = daysFromNow(startInDays + durationDays);
+    }
+
+    const purpose = pick(PURPOSES, r);
     scatterProjects.push({
       id: `${cityId}-PRJ-${String(projSeq++).padStart(4, '0')}`,
       cityId,
       roadId: road.id,
       department: dept,
-      purpose: pick(PURPOSES, r),
-      startDate: startOffset >= 0 ? daysFromNow(startOffset) : daysAgo(-startOffset),
-      endDate: startOffset + dur >= 0 ? daysFromNow(startOffset + dur) : daysAgo(-(startOffset + dur)),
-      lengthM: randInt(30, 180, r),
+      purpose,
+      startDate,
+      endDate,
+      lengthM,
       depthM: Math.round((0.8 + r() * 2.2) * 10) / 10,
       urgency: pick(['Normal', 'Normal', 'Normal', 'High', 'Critical'], r),
       contractor: pick(CONTRACTORS, r),
-      description: `${pick(PURPOSES, r)} work for ${dept.toLowerCase()} infrastructure on ${road.name}.`,
-      status: pick(statuses, r),
+      description: `${purpose} work for ${dept.toLowerCase()} infrastructure on ${road.name}.`,
+      status,
       estimatedCostLakh: Math.round((1.2 + r() * 6) * 10) / 10,
+      startOffsetM: segmentStart,
+      endOffsetM: segmentStart + lengthM,
+      locationSource: 'simulated',
     });
   }
 
@@ -360,11 +421,13 @@ export function getCityBundle(cityId: string): CityBundle {
         id: `${cityId}-PRJ-${String(projSeq++).padStart(4, '0')}`, cityId, roadId: extraRoad.id, department: 'Water', purpose: 'Replacement',
         startDate: daysFromNow(7), endDate: daysFromNow(15), lengthM: 85, depthM: 1.9, urgency: 'Normal',
         contractor: pick(CONTRACTORS, r), description: `Pipeline replacement on ${extraRoad.name}.`, status: 'Planned', estimatedCostLakh: 3.4,
+        startOffsetM: 40, endOffsetM: 125, locationSource: 'simulated',
       },
       {
         id: `${cityId}-PRJ-${String(projSeq++).padStart(4, '0')}`, cityId, roadId: extraRoad.id, department: 'Sewerage', purpose: 'Repair',
         startDate: daysFromNow(9), endDate: daysFromNow(13), lengthM: 65, depthM: 2.4, urgency: 'High',
         contractor: pick(CONTRACTORS, r), description: `Sewer line repair on ${extraRoad.name}.`, status: 'Planned', estimatedCostLakh: 2.9,
+        startOffsetM: 55, endOffsetM: 120, locationSource: 'simulated',
       },
     );
   }
@@ -379,7 +442,7 @@ export function getCityBundle(cityId: string): CityBundle {
       cityId,
       roadId: road.id,
       department: pick(DEPARTMENTS, r),
-      date: `202${randInt(4, 6, r)}-${String(randInt(1, 12, r)).padStart(2, '0')}-${String(randInt(1, 27, r)).padStart(2, '0')}`,
+      date: daysAgo(randInt(10, 900, r)),
       purpose: pick(PURPOSES, r),
       lengthM: randInt(30, 160, r),
     });

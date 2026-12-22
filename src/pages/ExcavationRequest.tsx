@@ -13,6 +13,15 @@ import { nextProjectId } from '../data/projects';
 const PURPOSES: Purpose[] = ['New Installation', 'Repair', 'Replacement', 'Maintenance', 'Emergency'];
 const URGENCIES: Urgency[] = ['Normal', 'High', 'Critical', 'Emergency'];
 
+function localDateOffset(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export default function ExcavationRequest() {
   const { addProject, createPlanFromConflict, addNotification, cityId, city, projects: cityProjects } = useAppStore();
   const roads = useMemo(() => roadsForCity(cityId), [cityId]);
@@ -20,8 +29,9 @@ export default function ExcavationRequest() {
   const [department, setDepartment] = useState<Department>('Water');
   const [purpose, setPurpose] = useState<Purpose>('Repair');
   const [roadId, setRoadId] = useState(roads[0].id);
-  const [startDate, setStartDate] = useState('2026-09-12');
-  const [endDate, setEndDate] = useState('2026-09-20');
+  const [startDate, setStartDate] = useState(() => localDateOffset(14));
+  const [endDate, setEndDate] = useState(() => localDateOffset(22));
+  const [startOffsetM, setStartOffsetM] = useState(0);
   const [lengthM, setLengthM] = useState(140);
   const [depthM, setDepthM] = useState(1.8);
   const [urgency, setUrgency] = useState<Urgency>('High');
@@ -42,11 +52,20 @@ export default function ExcavationRequest() {
     e.preventDefault();
     setError('');
     if (!startDate || !endDate) return setError('Please provide both a start and end date.');
-    if (new Date(endDate) < new Date(startDate)) return setError('End date cannot be before the start date.');
-    if (lengthM <= 0) return setError('Excavation length must be greater than zero.');
-    if (depthM <= 0) return setError('Excavation depth must be greater than zero.');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const selectedStart = new Date(`${startDate}T00:00:00`);
+    const selectedEnd = new Date(`${endDate}T00:00:00`);
+    const road = roads.find((item) => item.id === roadId);
+    if (!Number.isFinite(selectedStart.getTime()) || !Number.isFinite(selectedEnd.getTime())) return setError('Please select valid dates.');
+    if (selectedStart < today && urgency !== 'Emergency') return setError('Start date cannot be in the past. Emergency work can be recorded for an immediate response.');
+    if (selectedEnd < selectedStart) return setError('End date cannot be before the start date.');
+    if (!Number.isFinite(lengthM) || lengthM <= 0) return setError('Excavation length must be greater than zero.');
+    if (!Number.isFinite(depthM) || depthM <= 0) return setError('Excavation depth must be greater than zero.');
+    if (!Number.isFinite(startOffsetM) || startOffsetM < 0) return setError('Road segment start must be zero or greater.');
+    if (!road || startOffsetM + lengthM > road.lengthKm * 1000) return setError('The selected excavation segment exceeds the listed road length.');
 
-    const analysis = analyzeRequest({ department, roadId, startDate, endDate, lengthM, depthM, urgency }, cityProjects);
+    const analysis = analyzeRequest({ department, roadId, startDate, endDate, lengthM, depthM, startOffsetM, urgency }, cityProjects);
     setResult(analysis);
   }
 
@@ -54,7 +73,7 @@ export default function ExcavationRequest() {
     if (!result) return;
     // Register this request as a real pending project, then create/refresh the conflict for it.
     const proj: Project = {
-      id: nextProjectId(cityId),
+      id: nextProjectId(cityId, cityProjects),
       cityId,
       roadId,
       department,
@@ -68,11 +87,14 @@ export default function ExcavationRequest() {
       description,
       status: 'Pending Approval',
       estimatedCostLakh: result.independent.cost / Math.max(1, result.detectedProjects.length + 1),
+      startOffsetM,
+      endOffsetM: startOffsetM + lengthM,
+      locationSource: 'simulated',
     };
     addProject(proj);
     // Recompute conflicts including the just-submitted project (store state hasn't re-rendered yet).
     const updatedConflicts = detectConflicts([...cityProjects, proj]);
-    const matching = updatedConflicts.find((c) => c.roadId === roadId);
+    const matching = updatedConflicts.find((conflict) => conflict.projects.some((project) => project.id === proj.id));
     if (matching) {
       createPlanFromConflict(matching);
     } else {
@@ -104,6 +126,9 @@ export default function ExcavationRequest() {
             <Field label="Start Date"><input type="date" className="input" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
             <Field label="End Date"><input type="date" className="input" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
           </div>
+          <Field label="Start distance from road beginning (m)">
+            <input type="number" min="0" className="input" value={startOffsetM} onChange={(e) => setStartOffsetM(Number(e.target.value))} />
+          </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Excavation Length (m)"><input type="number" className="input" value={lengthM} onChange={(e) => setLengthM(Number(e.target.value))} /></Field>
             <Field label="Excavation Depth (m)"><input type="number" step="0.1" className="input" value={depthM} onChange={(e) => setDepthM(Number(e.target.value))} /></Field>
@@ -117,9 +142,12 @@ export default function ExcavationRequest() {
           <Field label="Description">
             <textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the scope of work…" />
           </Field>
-          <Field label="Attachments (optional)">
-            <div className="px-3 py-4 rounded-[4px] text-center text-[12px]" style={{ border: '1px dashed var(--border)', color: 'var(--text-faint)' }}>
-              Drag files here, or click to attach drawings / site photos
+          <div className="text-[11px] p-2.5 rounded-[4px]" style={{ background: 'var(--surface-2)', color: 'var(--text-faint)', border: '1px solid var(--border)' }}>
+            Segment start and length are demo offsets along the selected road record. They are not surveyed chainage until verified GIS data is connected.
+          </div>
+          <Field label="Attachments">
+            <div className="px-3 py-3 rounded-[4px] text-[11.5px]" style={{ border: '1px dashed var(--border)', color: 'var(--text-faint)', background: 'var(--surface-2)' }}>
+              File upload is not connected in this prototype. Drawings and site photos are not uploaded or stored by this form.
             </div>
           </Field>
 
@@ -131,7 +159,7 @@ export default function ExcavationRequest() {
 
       <div>
         {!result && (
-          <Panel><p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>Submit a request to run it against the spatial-temporal conflict engine.</p></Panel>
+          <Panel><p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>Submit a request to run it against the demo spatial-temporal conflict engine. Its road offsets and utility inventory are simulated, not surveyed.</p></Panel>
         )}
         {result && (
           <div className="space-y-4">
@@ -173,12 +201,12 @@ export default function ExcavationRequest() {
                 </div>
               </div>
 
-              <div className="text-[11.5px] uppercase tracking-wide mt-3 mb-1.5" style={{ color: 'var(--text-faint)' }}>Nearby Utilities</div>
+              <div className="text-[11.5px] uppercase tracking-wide mt-3 mb-1.5" style={{ color: 'var(--text-faint)' }}>Simulated Utility Inventory — Not a Locate</div>
               <div className="grid grid-cols-2 gap-1.5">
                 {result.nearbyUtilities.map((u) => (
                   <div key={u.id} className="flex items-center justify-between text-[12px] px-2.5 py-1.5 rounded-[4px]" style={{ background: 'var(--surface-2)' }}>
                     <DeptBadge dept={u.department} color={UTIL_HEX[u.department]} />
-                    <span style={{ color: 'var(--text-dim)' }}>{u.depthM}m</span>
+                    <span style={{ color: 'var(--text-dim)' }}>demo {u.depthM}m</span>
                   </div>
                 ))}
               </div>
@@ -217,7 +245,7 @@ export default function ExcavationRequest() {
                 </div>
                 <div className="text-right">
                   <div className="text-[10.5px]" style={{ color: 'var(--text-faint)' }}>Disruption reduction</div>
-                  <div className="text-[20px] font-bold" style={{ color: 'var(--risk-low)' }}>{result.independent.disruptionDays - result.coordinated.disruptionDays}d</div>
+                  <div className="text-[20px] font-bold" style={{ color: 'var(--risk-low)' }}>{Math.max(0, result.independent.disruptionDays - result.coordinated.disruptionDays)}d</div>
                 </div>
               </div>
               <div className="mt-3">

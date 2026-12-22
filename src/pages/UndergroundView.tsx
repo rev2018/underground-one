@@ -32,7 +32,7 @@ export default function UndergroundView() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[19px] font-semibold" style={{ color: 'var(--text)' }}>Underground Digital Twin — {city.name}</h1>
-          <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Representative Infrastructure Data — cross-section view of buried utilities.</p>
+          <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Simulated demonstration data — schematic utility cross-section, not a surveyed digital twin.</p>
         </div>
         <div className="flex gap-2">
           <select value={roadId} onChange={(e) => setRoadId(e.target.value)} className="px-3 py-1.5 text-[12.5px] rounded-[4px]" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}>
@@ -53,16 +53,19 @@ export default function UndergroundView() {
         </div>
       </div>
 
+      <div className="rounded-[4px] p-3 text-[11.5px]" style={{ background: 'color-mix(in srgb, var(--risk-moderate) 12%, var(--surface))', border: '1px solid color-mix(in srgb, var(--risk-moderate) 35%, var(--border))', color: 'var(--text-dim)' }}>
+        Depths, conditions and utility presence shown here are generated demo values. Horizontal bands are illustrative only; do not use this view to locate utilities or authorize excavation. A real digital twin requires surveyed utility coordinates and depth records.
+      </div>
       <div className="grid grid-cols-3 gap-4">
         <div className="col-span-2">
           <Panel title={road.name}>
             {view === 'surface' ? (
               <div className="h-[380px] rounded-[4px] flex items-center justify-center" style={{ background: 'var(--surface-2)' }}>
                 <svg width="100%" height="200" viewBox="0 0 600 200">
-                  <rect x="0" y="90" width="600" height="40" fill="#C9CFD6" />
-                  <line x1="0" y1="110" x2="600" y2="110" stroke="#A6841F" strokeWidth="2" strokeDasharray="16 12" />
-                  <rect x="0" y="60" width="600" height="30" fill="#EEF1F4" />
-                  <rect x="0" y="130" width="600" height="30" fill="#EEF1F4" />
+                  <rect x="0" y="90" width="600" height="40" fill="var(--surface-sunken)" />
+                  <line x1="0" y1="110" x2="600" y2="110" stroke="var(--risk-moderate)" strokeWidth="2" strokeDasharray="16 12" />
+                  <rect x="0" y="60" width="600" height="30" fill="var(--surface-sunken)" />
+                  <rect x="0" y="130" width="600" height="30" fill="var(--surface-sunken)" />
                   <text x="300" y="45" textAnchor="middle" fill="#5B6773" fontSize="12">{road.name} — surface carriageway</text>
                 </svg>
               </div>
@@ -102,13 +105,13 @@ function CrossSection({ utilities, maxDepth, onSelect, selected }: { utilities: 
   return (
     <div className="rounded-[4px] p-4" style={{ background: 'var(--surface-2)' }}>
       <svg width="100%" height={H} viewBox={`0 0 640 ${H}`}>
-        <rect x="0" y="0" width="640" height={surfaceY} fill="#C9CFD6" />
-        <text x="320" y="26" textAnchor="middle" fill="#17212B" fontSize="11" fontWeight={600}>ROAD SURFACE</text>
-        <rect x="0" y={surfaceY} width="640" height={H - surfaceY} fill="#F8F9FB" />
+        <rect x="0" y="0" width="640" height={surfaceY} fill="var(--surface-sunken)" />
+        <text x="320" y="26" textAnchor="middle" fill="var(--text)" fontSize="11" fontWeight={600}>ILLUSTRATIVE ROAD SURFACE</text>
+        <rect x="0" y={surfaceY} width="640" height={H - surfaceY} fill="var(--surface-2)" />
         {[...Array(Math.ceil(maxDepth))].map((_, i) => (
           <g key={i}>
-            <line x1="0" y1={surfaceY + i * scale} x2="640" y2={surfaceY + i * scale} stroke="#D9DEE4" strokeWidth="1" />
-            <text x="8" y={surfaceY + i * scale + 12} fill="#7C8896" fontSize="10">{i}m</text>
+            <line x1="0" y1={surfaceY + i * scale} x2="640" y2={surfaceY + i * scale} stroke="var(--border)" strokeWidth="1" />
+            <text x="8" y={surfaceY + i * scale + 12} fill="var(--text-faint)" fontSize="10">{i}m</text>
           </g>
         ))}
         {utilities.map((u, idx) => {
@@ -117,8 +120,8 @@ function CrossSection({ utilities, maxDepth, onSelect, selected }: { utilities: 
           return (
             <g key={u.id} onClick={() => onSelect(u)} style={{ cursor: 'pointer' }}>
               <line x1="40" y1={y} x2="600" y2={y} stroke={UTIL_HEX[u.department]} strokeWidth={isSel ? 7 : 5} opacity={isSel ? 1 : 0.85} />
-              <circle cx={70 + idx * 70} cy={y} r={isSel ? 8 : 6} fill={UTIL_HEX[u.department]} stroke="#FFFFFF" strokeWidth="1.5" />
-              <text x={70 + idx * 70} y={y - 12} textAnchor="middle" fill="#17212B" fontSize="10.5" fontWeight={isSel ? 700 : 500}>{u.department}</text>
+              <circle cx={70 + idx * 70} cy={y} r={isSel ? 8 : 6} fill={UTIL_HEX[u.department]} stroke="var(--surface)" strokeWidth="1.5" />
+              <text x={70 + idx * 70} y={y - 12} textAnchor="middle" fill="var(--text)" fontSize="10.5" fontWeight={isSel ? 700 : 500}>{u.department}</text>
             </g>
           );
         })}

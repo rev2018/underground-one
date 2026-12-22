@@ -23,7 +23,13 @@ export default function ConflictCenter() {
   useEffect(() => {
     setSelectedId(null);
     setShowReject(false);
+    setRejectReason('');
   }, [cityId]);
+
+  useEffect(() => {
+    setShowReject(false);
+    setRejectReason('');
+  }, [selectedId]);
 
   const filtered = riskFilter === 'All' ? conflicts : conflicts.filter((c) => c.risk === riskFilter);
   // Always resolve the selection against the current (possibly just-recalculated) conflict
@@ -39,7 +45,7 @@ export default function ConflictCenter() {
       <div className="col-span-2 space-y-4">
         <div>
           <h1 className="text-[19px] font-semibold" style={{ color: 'var(--text)' }}>Active Conflicts — {city.name}</h1>
-          <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>{conflicts.length} spatial-temporal overlaps detected across the network.</p>
+          <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>{conflicts.length} modelled spatial-temporal overlaps. Road chainage, project records and utilities are generated demo data, not verified municipal GIS.</p>
         </div>
         <div className="flex gap-1.5 flex-wrap">
           {(['All', ...RISK_FILTERS] as const).map((r) => (
@@ -95,7 +101,7 @@ export default function ConflictCenter() {
             plan={planFor(selected)}
             onCreatePlan={() => createPlanFromConflict(selected)}
             onAccept={(id) => respondToPlan(id, 'Coordination Approved')}
-            onReject={(id) => { respondToPlan(id, 'Rejected'); setShowReject(false); setRejectReason(''); }}
+            onReject={(id, reason) => { respondToPlan(id, 'Rejected', reason); setShowReject(false); setRejectReason(''); }}
             onReschedule={(newStart, newEnd) => rescheduleConflict(selected, newStart, newEnd)}
             showReject={showReject}
             setShowReject={setShowReject}
@@ -115,7 +121,7 @@ function ConflictDetail({
   plan: ReturnType<typeof useAppStore>['plans'][number] | undefined;
   onCreatePlan: () => void;
   onAccept: (id: string) => void;
-  onReject: (id: string) => void;
+  onReject: (id: string, reason: string) => void;
   onReschedule: (newStart: string, newEnd: string) => void;
   showReject: boolean;
   setShowReject: (b: boolean) => void;
@@ -126,12 +132,14 @@ function ConflictDetail({
   const [newStart, setNewStart] = useState(conflict.windowStart);
   const [newEnd, setNewEnd] = useState(conflict.windowEnd);
   const first = conflict.projects[0];
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   useEffect(() => {
     setShowReschedule(false);
     setNewStart(conflict.windowStart);
     setNewEnd(conflict.windowEnd);
-  }, [conflict.id]);
+  }, [conflict.id, conflict.windowStart, conflict.windowEnd]);
 
   return (
     <div className="space-y-4">
@@ -156,7 +164,7 @@ function ConflictDetail({
             </div>
           </div>
           <div>
-            <div className="text-[11px] uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-faint)' }}>Underground Utilities Here</div>
+            <div className="text-[11px] uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-faint)' }}>Departments in Overlapping Demo Projects</div>
             <div className="flex flex-wrap gap-1.5">
               {conflict.departments.map((d) => <DeptBadge key={d} dept={d} color={UTIL_HEX[d]} />)}
             </div>
@@ -182,7 +190,9 @@ function ConflictDetail({
           </div>
         </div>
 
-        {!plan && <Button onClick={onCreatePlan}>Create Coordination Plan</Button>}
+        {(!plan || plan.status === 'Rejected') && (
+          <Button onClick={onCreatePlan}>{plan ? 'Create Revised Coordination Plan' : 'Create Coordination Plan'}</Button>
+        )}
 
         {plan && (
           <div className="space-y-3">
@@ -194,10 +204,11 @@ function ConflictDetail({
               <div className="grid grid-cols-2 gap-y-1 text-[12px]">
                 <span style={{ color: 'var(--text-faint)' }}>Road</span><span style={{ color: 'var(--text)' }}>{conflict.road.name}</span>
                 <span style={{ color: 'var(--text-faint)' }}>Execution</span><span className="font-mono" style={{ color: 'var(--text)' }}>{fmtDate(plan.windowStart)} – {fmtDate(plan.windowEnd)}</span>
-                <span style={{ color: 'var(--text-faint)' }}>Expected excavations</span><span style={{ color: 'var(--text)' }}>1</span>
-                <span style={{ color: 'var(--text-faint)' }}>Expected restoration</span><span style={{ color: 'var(--text)' }}>1</span>
+                <span style={{ color: 'var(--text-faint)' }}>Modelled shared work packages</span><span style={{ color: 'var(--text)' }}>1</span>
+                <span style={{ color: 'var(--text-faint)' }}>Modelled restoration cycles</span><span style={{ color: 'var(--text)' }}>1</span>
                 <span style={{ color: 'var(--text-faint)' }}>Estimated savings</span><span style={{ color: 'var(--risk-low)' }}>{lakh(plan.savingsLakh)}</span>
               </div>
+              {plan.rejectionReason && <p className="mt-2 text-[11.5px]" style={{ color: 'var(--risk-critical)' }}>Rejection reason: {plan.rejectionReason}</p>}
               <div className="mt-3 space-y-1">
                 {plan.departments.map((d) => (
                   <div key={d} className="flex items-center justify-between text-[12px]">
@@ -228,12 +239,15 @@ function ConflictDetail({
                   </label>
                 </div>
                 <Button
-                  disabled={!newStart || !newEnd || new Date(newEnd) < new Date(newStart)}
+                  disabled={!newStart || !newEnd || newStart < todayIso || newEnd < newStart}
                   onClick={() => { onReschedule(newStart, newEnd); setShowReschedule(false); }}
                 >
                   Confirm New Date &amp; Re-evaluate
                 </Button>
-                {newEnd && newStart && new Date(newEnd) < new Date(newStart) && (
+                {newStart && newStart < todayIso && (
+                  <p className="text-[11.5px]" style={{ color: 'var(--risk-critical)' }}>A new execution window must start today or later.</p>
+                )}
+                {newEnd && newStart && newEnd < newStart && (
                   <p className="text-[11.5px]" style={{ color: 'var(--risk-critical)' }}>End date cannot be before start date.</p>
                 )}
               </div>
@@ -248,7 +262,7 @@ function ConflictDetail({
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                 />
-                <Button variant="danger" disabled={!rejectReason.trim()} onClick={() => onReject(plan.id)}>Confirm Rejection</Button>
+                <Button variant="danger" disabled={!rejectReason.trim()} onClick={() => onReject(plan.id, rejectReason.trim())}>Confirm Rejection</Button>
               </div>
             )}
           </div>

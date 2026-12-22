@@ -15,8 +15,8 @@ export default function Simulator() {
   const roads = useMemo(() => roadsForCity(cityId), [cityId]);
   const fromQuery = params.get('road');
   const [roadId, setRoadId] = useState(fromQuery && roads.some((r) => r.id === fromQuery) ? fromQuery : roads[0].id);
-  const roadProjects = projects.filter((p) => p.roadId === roadId && p.status !== 'Completed');
-  const availableDepts = Array.from(new Set(roadProjects.map((p) => p.department)));
+  const roadProjects = useMemo(() => projects.filter((p) => p.roadId === roadId && p.status !== 'Completed'), [projects, roadId]);
+  const availableDepts = useMemo(() => Array.from(new Set(roadProjects.map((p) => p.department))), [roadProjects]);
   const [selectedDepts, setSelectedDepts] = useState<Set<Department>>(new Set(availableDepts));
   const [ran, setRan] = useState(false);
 
@@ -46,18 +46,18 @@ export default function Simulator() {
     setRan(false);
   }
 
-  const selectedProjects = roadProjects.filter((p) => selectedDepts.has(p.department));
+  const selectedProjects = useMemo(() => roadProjects.filter((p) => selectedDepts.has(p.department)), [roadProjects, selectedDepts]);
 
   const result = useMemo(() => {
-    if (selectedProjects.length < 2) return null;
+    if (!ran || selectedProjects.length < 2) return null;
     return { indep: estimateIndependent(selectedProjects), coord: estimateCoordinated(selectedProjects) };
-  }, [ran]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ran, selectedProjects]);
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-[19px] font-semibold" style={{ color: 'var(--text)' }}>What-If Simulator — {city.name}</h1>
-        <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Model the outcome of coordinating multiple department excavations on a single road.</p>
+        <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Model potential coordination using generated demo projects. Savings are only credited when every selected project shares a road segment; estimates are illustrative, not quotes.</p>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
@@ -87,7 +87,7 @@ export default function Simulator() {
         </Panel>
 
         <div className="col-span-2">
-          {!result && <Panel><p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>Configure a scenario and run the simulation to compare independent vs. coordinated execution.</p></Panel>}
+          {!result && <Panel><p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>Configure a scenario and run the simulation to compare independent vs. coordinated execution. Projects without a common segment receive no assumed shared-trench savings.</p></Panel>}
           {result && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">

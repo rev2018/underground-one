@@ -28,14 +28,13 @@ export default function Emergency() {
 
   const road = getRoad(roadId)!;
   const utilities = utilitiesForRoad(roadId);
-  const affected = Array.from(new Set(utilities.filter((u) => u.department !== department).map((u) => u.department)))
-    .filter((d) => utilities.find((u) => u.department === d)!.depthM < 3.5)
-    .slice(0, 3);
+  const simulatedAssociatedDepartments = Array.from(new Set(utilities.filter((u) => u.department !== department).map((u) => u.department)));
+  const affected = simulatedAssociatedDepartments.slice(0, 3);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitted(true);
-    addNotification({ type: 'emergency', message: `Emergency excavation reported on ${road.name} — ${type}.`, roadId });
+    addNotification({ type: 'emergency', message: `Demo emergency report on ${road.name} — ${type}; severity: ${severity}.${description.trim() ? ` ${description.trim()}` : ''} No external service or utility owner was contacted.`, roadId });
   }
 
   return (
@@ -45,10 +44,13 @@ export default function Emergency() {
           Emergency Excavation — {city.name}
         </h1>
         <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
-          Emergency work is never blocked. This mode provides immediate underground infrastructure intelligence and notifies affected departments.
+          Demo emergency workflow only. It does not contact emergency services or utility owners, and its generated utility inventory is not safe for excavation decisions.
         </p>
       </div>
 
+      <div className="rounded-[4px] p-3 text-[11.5px]" style={{ background: 'color-mix(in srgb, var(--risk-critical) 10%, var(--surface))', border: '1px solid color-mix(in srgb, var(--risk-critical) 35%, var(--border))', color: 'var(--text)' }}>
+        For a real incident, contact emergency services and the relevant utility owner. Obtain approved utility-location information and a site locate before excavation. The results below are simulated and are not safety clearance.
+      </div>
       <div className="grid grid-cols-2 gap-5">
         <Panel title="Emergency Report">
           <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -80,45 +82,43 @@ export default function Emergency() {
         </Panel>
 
         <div>
-          {!submitted && <Panel><p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>Submit the report to run an immediate infrastructure check for this location.</p></Panel>}
+          {!submitted && <Panel><p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>Submit to see a simulated workflow. It does not perform a real-time infrastructure check or dispatch a response.</p></Panel>}
           {submitted && (
             <div className="space-y-4">
-              <Panel title="Emergency Infrastructure Check">
+              <Panel title="Simulated Utility Inventory — Not a Locate">
                 <div className="grid grid-cols-2 gap-2">
                   {utilities.map((u) => (
                     <div key={u.id} className="flex items-center justify-between p-2 rounded-[4px] text-[12px]" style={{ background: 'var(--surface-2)' }}>
                       <DeptBadge dept={u.department} color={UTIL_HEX[u.department]} />
-                      <span style={{ color: 'var(--text-dim)' }}>{u.depthM}m</span>
+                      <span style={{ color: 'var(--text-dim)' }}>demo {u.depthM}m</span>
                     </div>
                   ))}
                 </div>
               </Panel>
 
-              <Panel title="Safety Alerts">
+              <Panel title="Demo Department Associations">
                 <div className="space-y-2">
                   {affected.map((d) => (
                     <div key={d} className="flex items-center gap-2 p-2.5 text-[12.5px]" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}>
                       <AlertTriangle size={14} style={{ color: 'var(--risk-high)', flexShrink: 0 }} />
-                      {d} infrastructure nearby
+                      {d} is listed in the generated road inventory
                     </div>
                   ))}
-                  {affected.length === 0 && <p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>No high-proximity utility conflicts detected.</p>}
+                  {affected.length === 0 && <p className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>No additional departments are listed in this generated record. This is not evidence that the site is clear.</p>}
                 </div>
               </Panel>
 
-              <Panel title="Affected Departments">
+              <Panel title="Departments in Demo Inventory">
                 <div className="flex flex-wrap gap-2">
                   {affected.map((d) => <DeptBadge key={d} dept={d} color={UTIL_HEX[d]} />)}
-                  {affected.length === 0 && <span className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>None — isolated work area.</span>}
+                  {affected.length === 0 && <span className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>None listed in the generated inventory.</span>}
                 </div>
-                <p className="text-[11.5px] mt-2" style={{ color: 'var(--text-faint)' }}>These departments have been notified in the prototype.</p>
+                <p className="text-[11.5px] mt-2" style={{ color: 'var(--text-faint)' }}>No departments were actually notified. This panel only displays generated example associations.</p>
               </Panel>
 
               <Panel title="Traffic Advisory">
                 <p className="text-[12.5px]" style={{ color: 'var(--text)' }}>
-                  {road.traffic === 'High' || road.traffic === 'Very High'
-                    ? `${road.traffic} traffic corridor — suggested diversion required while work is underway.`
-                    : `${road.traffic} traffic corridor — standard signage and cordoning sufficient.`}
+                  {road.traffic} traffic is a simulated road attribute. Review a live traffic assessment and applicable authority requirements; this demo cannot determine the controls required at a real site.
                 </p>
               </Panel>
             </div>

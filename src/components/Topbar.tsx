@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Bell, CheckCheck, AlertOctagon, AlertTriangle, Info, CheckCircle2, Siren } from 'lucide-react';
+import { Search, Bell, CheckCheck, AlertOctagon, AlertTriangle, Info, CheckCircle2, Siren, Sun, Moon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { roadsForCity } from '../data/roads';
 import { historyForRoad } from '../data/history';
@@ -17,7 +17,7 @@ const NOTIF_ICON: Record<string, { Icon: typeof Bell; color: string }> = {
 export default function Topbar() {
   const [query, setQuery] = useState('');
   const [showNotif, setShowNotif] = useState(false);
-  const { notifications, conflicts, projects, markRead, markAllRead, cityId, city } = useAppStore();
+  const { notifications, conflicts, projects, markRead, markAllRead, cityId, city, theme, toggleTheme } = useAppStore();
   const navigate = useNavigate();
 
   const roads = useMemo(() => roadsForCity(cityId), [cityId]);
@@ -100,6 +100,17 @@ export default function Topbar() {
       </div>
 
       <div className="flex-1" />
+
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+        title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+        className="p-2"
+        style={{ border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-dim)' }}
+      >
+        {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+      </button>
 
       <div className="relative">
         <button onClick={() => setShowNotif((s) => !s)} className="relative p-2" style={{ border: '1px solid var(--border)', background: 'var(--surface)' }}>

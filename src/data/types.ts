@@ -34,6 +34,8 @@ export interface Road {
   lastResurfaced: string; // ISO date
   path: [number, number][]; // lat, lng polyline
   center: [number, number];
+  /** Simulated geometry must never be treated as a surveyed road alignment. */
+  geometrySource?: 'simulated' | 'openstreetmap' | 'surveyed';
 }
 
 export interface UtilitySegment {
@@ -47,6 +49,9 @@ export interface UtilitySegment {
   condition: 'Good' | 'Fair' | 'Poor' | 'Critical';
   lastMaintenance: string;
   risk: RiskLevel;
+  /** Only populated when a utility alignment has been surveyed/georeferenced. */
+  path?: [number, number][];
+  dataSource?: 'simulated' | 'surveyed';
 }
 
 export interface Project {
@@ -65,6 +70,13 @@ export interface Project {
   status: Status;
   estimatedCostLakh: number;
   coordinationId?: string;
+  /** Distance from the defined road start, in metres; demo data is simulated. */
+  startOffsetM?: number;
+  endOffsetM?: number;
+  locationSource?: 'simulated' | 'surveyed';
+  locationPath?: [number, number][];
+  actualCostLakh?: number;
+  actualDisruptionDays?: number;
 }
 
 export interface HistoricalExcavation {
@@ -90,6 +102,7 @@ export interface CoordinationPlan {
   savingsLakh: number;
   disruptionBefore: number;
   disruptionAfter: number;
+  rejectionReason?: string;
   departmentResponses: Record<string, 'Pending' | 'Accepted' | 'Declined' | 'Alternative Proposed'>;
 }
 

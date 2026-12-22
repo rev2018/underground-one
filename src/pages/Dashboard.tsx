@@ -7,22 +7,25 @@ import InfraMap, { DEFAULT_LAYERS, UTIL_HEX } from '../components/InfraMap';
 import { lakh, fmtDate } from '../lib/format';
 import { daysSince } from '../lib/engine';
 import { ArrowRight } from 'lucide-react';
+import { useOsmRoads } from '../hooks/useOsmRoads';
 
 export default function Dashboard() {
   const { conflicts, projects, cityId, city } = useAppStore();
   const navigate = useNavigate();
   const ROADS = useMemo(() => roadsForCity(cityId), [cityId]);
+  const { roads: osmRoads, loading: osmLoading, error: osmError } = useOsmRoads(cityId, city.lat, city.lng);
 
   const activeExcavations = projects.filter((p) => p.status === 'Active').length;
   const pendingRequests = projects.filter((p) => p.status === 'Pending Approval').length;
   const criticalConflicts = conflicts.filter((c) => c.risk === 'CRITICAL').length;
   const coordinationOpportunities = conflicts.length;
-  const totalSavings = conflicts.reduce((s, c) => s + c.savingsLakh, 0);
-  const disruptionAvoided = conflicts.reduce((s, c) => s + (c.disruptionBefore - c.disruptionAfter), 0);
+  const pendingCoordination = conflicts.filter((conflict) => conflict.status === 'Awaiting Coordination');
+  const totalSavings = pendingCoordination.reduce((sum, conflict) => sum + conflict.savingsLakh, 0);
+  const disruptionAvoided = pendingCoordination.reduce((sum, conflict) => sum + Math.max(0, conflict.disruptionBefore - conflict.disruptionAfter), 0);
 
   const recentlyResurfacedRisks = useMemo(
     () =>
-      ROADS.filter((r) => daysSince(r.lastResurfaced) < 90 && projects.some((p) => p.roadId === r.id && p.status !== 'Completed'))
+      ROADS.filter((r) => daysSince(r.lastResurfaced) >= 0 && daysSince(r.lastResurfaced) < 90 && projects.some((p) => p.roadId === r.id && p.status !== 'Completed'))
         .map((r) => ({
           road: r,
           project: projects.find((p) => p.roadId === r.id && p.status !== 'Completed')!,
@@ -46,18 +49,21 @@ export default function Dashboard() {
       <div>
         <h1 className="text-[18px] font-semibold" style={{ color: 'var(--text)' }}>Municipal Infrastructure Coordination — {city.name}</h1>
         <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
-          Monitoring planned, active and historical road excavation activity across Water, Electricity, Gas, Sewerage and Telecom departments.
+          Demo monitoring of planned, active and historical road excavation scenarios across Water, Electricity, Gas, Sewerage and Telecom. Figures are estimates, not verified municipal records.
         </p>
       </div>
 
+      <div className="rounded-[4px] p-3 text-[11.5px]" style={{ background: 'color-mix(in srgb, var(--risk-moderate) 10%, var(--surface))', border: '1px solid color-mix(in srgb, var(--risk-moderate) 35%, var(--border))', color: 'var(--text-dim)' }}>
+        DEMO MODE — city road records, resurfacing dates, excavation history, utilities and project values are generated examples. The estimates are illustrative and must not be used as verified municipal or field information.
+      </div>
       <MetricRow
-        items={[
+        items={[ 
           { label: 'Active Excavations', value: String(activeExcavations) },
           { label: 'Pending Requests', value: String(pendingRequests) },
           { label: 'Critical Conflicts', value: String(criticalConflicts), accent: criticalConflicts > 0 ? 'var(--risk-critical)' : undefined },
           { label: 'Coordination Options', value: String(coordinationOpportunities), accent: 'var(--accent)' },
-          { label: 'Est. Savings', value: lakh(totalSavings), accent: 'var(--risk-low)' },
-          { label: 'Disruption Avoided', value: `${disruptionAvoided}d`, accent: 'var(--risk-low)' },
+          { label: 'Potential Savings', value: lakh(totalSavings), accent: 'var(--risk-low)' },
+          { label: 'Potential Disruption Reduction', value: `${disruptionAvoided}d`, accent: 'var(--risk-low)' },
         ]}
       />
 
@@ -65,15 +71,10 @@ export default function Dashboard() {
         title="City Infrastructure Map"
         right={<button onClick={() => navigate('/map')} className="text-[12px] flex items-center gap-1" style={{ color: 'var(--accent)' }}>Full map <ArrowRight size={13} /></button>}
       >
-        <InfraMap roads={ROADS} layers={DEFAULT_LAYERS} onSelectRoad={(r) => navigate(`/road/${r.id}`)} height={380} />
-        <div className="flex flex-wrap gap-4 mt-3 text-[11px]" style={{ color: 'var(--text-faint)' }}>
-          {Object.entries(UTIL_HEX).map(([dept, color]) => (
-            <span key={dept} className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 inline-block" style={{ background: color }} /> {dept}
-            </span>
-          ))}
-          <span className="flex items-center gap-1.5"><span className="w-4 h-0.5 inline-block" style={{ background: 'var(--risk-critical)' }} /> Conflict zone</span>
-        </div>
+        <InfraMap osmRoads={osmRoads} osmLoading={osmLoading} osmError={osmError} layers={DEFAULT_LAYERS} height={380} />
+        <p className="mt-3 text-[11px]" style={{ color: 'var(--text-faint)' }}>
+          Live OpenStreetMap streets and road geometry. Demo excavation records are separate and are not falsely pinned to these roads.
+        </p>
       </Panel>
 
       <div className="grid grid-cols-3 gap-5">

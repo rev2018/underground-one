@@ -13,7 +13,7 @@ export default function Analytics() {
   const history = useMemo(() => historyForCity(cityId), [cityId]);
 
   const byDept = useMemo(
-    () => DEPARTMENTS.map((d) => ({ dept: d, count: projects.filter((p) => p.department === d).length, fill: UTIL_HEX[d] })),
+    () => DEPARTMENTS.map((d) => ({ dept: d, count: projects.filter((p) => p.department === d && p.status !== 'Completed').length, fill: UTIL_HEX[d] })),
     [projects],
   );
 
@@ -35,41 +35,50 @@ export default function Analytics() {
       .slice(0, 6);
   }, [history]);
 
-  const resolved = plans.filter((p) => p.status === 'Coordination Approved').length;
-  const coordinationRate = conflicts.length ? Math.round((resolved / conflicts.length) * 100) : 0;
-  const totalSavings = conflicts.reduce((s, c) => s + c.savingsLakh, 0);
-  const disruptionAvoided = conflicts.reduce((s, c) => s + (c.disruptionBefore - c.disruptionAfter), 0);
+  const approvedPlans = plans.filter((plan) => plan.status === 'Coordination Approved');
+  const coordinationRate = plans.length ? Math.round((approvedPlans.length / plans.length) * 100) : 0;
+  const pendingConflicts = conflicts.filter((conflict) => conflict.status === 'Awaiting Coordination');
+  const potentialSavings = pendingConflicts.reduce((sum, conflict) => sum + conflict.savingsLakh, 0);
+  const approvedSavingsEstimate = approvedPlans.reduce((sum, plan) => sum + plan.savingsLakh, 0);
+  const approvedDisruptionReduction = approvedPlans.reduce(
+    (sum, plan) => sum + Math.max(0, plan.disruptionBefore - plan.disruptionAfter),
+    0,
+  );
 
+  const potentiallyCoordinatedProjectIds = new Set(
+    pendingConflicts.flatMap((conflict) => conflict.projects.map((project) => project.id)),
+  );
   const beforeAfter = [
-    { name: 'Before Coordination', excavations: conflicts.reduce((s, c) => s + c.projects.length, 0) },
-    { name: 'After Coordination', excavations: conflicts.length },
+    { name: 'Separate project excavations', excavations: potentiallyCoordinatedProjectIds.size },
+    { name: 'Shared work groups (model)', excavations: pendingConflicts.length },
   ];
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-[19px] font-semibold" style={{ color: 'var(--text)' }}>Analytics — {city.name}</h1>
-        <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Coordination performance for {city.name}, derived from the live demo dataset.</p>
+        <p className="text-[13px] mt-0.5" style={{ color: 'var(--text-dim)' }}>Illustrative analysis for {city.name}. The generated demo records and model outputs are not verified municipal performance data.</p>
       </div>
 
       <MetricRow
         items={[
           { label: 'Conflicts Detected', value: String(conflicts.length) },
-          { label: 'Conflicts Resolved', value: String(resolved), accent: 'var(--risk-low)' },
+          { label: 'Approved Plans', value: String(approvedPlans.length), accent: 'var(--risk-low)' },
           { label: 'Coordination Rate', value: `${coordinationRate}%`, accent: 'var(--accent)' },
-          { label: 'Estimated Cost Savings', value: lakh(totalSavings), accent: 'var(--risk-low)' },
-          { label: 'Disruption Days Avoided', value: `${disruptionAvoided}d`, accent: 'var(--risk-low)' },
+          { label: 'Potential Savings', value: lakh(potentialSavings), accent: 'var(--risk-moderate)' },
+          { label: 'Approved Plan Savings Estimate', value: lakh(approvedSavingsEstimate), accent: 'var(--risk-low)' },
+          { label: 'Modelled Disruption Reduction', value: `${approvedDisruptionReduction}d`, accent: 'var(--risk-low)' },
         ]}
       />
 
       <div className="grid grid-cols-2 gap-4">
-        <Panel title="Excavations by Department">
+        <Panel title="Current Projects by Department">
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={byDept}>
-              <CartesianGrid stroke="#E6E9ED" vertical={false} />
-              <XAxis dataKey="dept" tick={{ fill: '#5B6773', fontSize: 11 }} axisLine={{ stroke: '#D9DEE4' }} tickLine={false} />
-              <YAxis tick={{ fill: '#5B6773', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #D9DEE4', fontSize: 12, color: '#17212B' }} />
+              <CartesianGrid stroke="var(--border)" vertical={false} />
+              <XAxis dataKey="dept" tick={{ fill: 'var(--text-dim)', fontSize: 11 }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} />
+              <YAxis tick={{ fill: 'var(--text-dim)', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--text)' }} />
               <Bar dataKey="count" radius={[3, 3, 0, 0]}>
                 {byDept.map((d, i) => <Cell key={i} fill={d.fill} />)}
               </Bar>
@@ -77,14 +86,14 @@ export default function Analytics() {
           </ResponsiveContainer>
         </Panel>
 
-        <Panel title="Excavations by Month">
+        <Panel title="Historical Demo Records by Month">
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={byMonth}>
-              <CartesianGrid stroke="#E6E9ED" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: '#5B6773', fontSize: 10.5 }} axisLine={{ stroke: '#D9DEE4' }} tickLine={false} />
-              <YAxis tick={{ fill: '#5B6773', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #D9DEE4', fontSize: 12, color: '#17212B' }} />
-              <Line type="monotone" dataKey="count" stroke="#2C6CA6" strokeWidth={2} dot={{ r: 3 }} />
+              <CartesianGrid stroke="var(--border)" vertical={false} />
+              <XAxis dataKey="month" tick={{ fill: 'var(--text-dim)', fontSize: 10.5 }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} />
+              <YAxis tick={{ fill: 'var(--text-dim)', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--text)' }} />
+              <Line type="monotone" dataKey="count" stroke="var(--u-water)" strokeWidth={2} dot={{ r: 3 }} />
             </LineChart>
           </ResponsiveContainer>
         </Panel>
@@ -92,23 +101,23 @@ export default function Analytics() {
         <Panel title="Repeatedly Excavated Roads">
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={repeatedRoads} layout="vertical" margin={{ left: 20 }}>
-              <CartesianGrid stroke="#E6E9ED" horizontal={false} />
-              <XAxis type="number" tick={{ fill: '#5B6773', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis dataKey="name" type="category" width={140} tick={{ fill: '#5B6773', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #D9DEE4', fontSize: 12, color: '#17212B' }} />
-              <Bar dataKey="count" fill="#B85E23" radius={[0, 3, 3, 0]} />
+              <CartesianGrid stroke="var(--border)" horizontal={false} />
+              <XAxis type="number" tick={{ fill: 'var(--text-dim)', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis dataKey="name" type="category" width={140} tick={{ fill: 'var(--text-dim)', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--text)' }} />
+              <Bar dataKey="count" fill="var(--u-telecom)" radius={[0, 3, 3, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </Panel>
 
-        <Panel title="Excavation Count — Before vs After Coordination">
+        <Panel title="Potential Excavations — Separate vs Shared Work Groups">
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={beforeAfter}>
-              <CartesianGrid stroke="#E6E9ED" vertical={false} />
-              <XAxis dataKey="name" tick={{ fill: '#5B6773', fontSize: 11 }} axisLine={{ stroke: '#D9DEE4' }} tickLine={false} />
-              <YAxis tick={{ fill: '#5B6773', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #D9DEE4', fontSize: 12, color: '#17212B' }} />
-              <Bar dataKey="excavations" fill="#3E7A4C" radius={[3, 3, 0, 0]} />
+              <CartesianGrid stroke="var(--border)" vertical={false} />
+              <XAxis dataKey="name" tick={{ fill: 'var(--text-dim)', fontSize: 11 }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} />
+              <YAxis tick={{ fill: 'var(--text-dim)', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--text)' }} />
+              <Bar dataKey="excavations" fill="var(--risk-low)" radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </Panel>

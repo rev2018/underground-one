@@ -49,7 +49,9 @@ export default function RoadDetail() {
         </div>
       </div>
 
-      {sinceResurface < 90 && (
+      <div className="rounded-[4px] p-3 text-[11.5px]" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text-faint)' }}>DEMO RECORD — road attributes, utility inventory, history and project offsets are generated examples. Confirm all locations and depths with verified GIS and field-locate records before operational use.</div>
+
+      {sinceResurface >= 0 && sinceResurface < 90 && (
         <div className="p-3.5 flex items-center gap-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderLeft: '3px solid var(--risk-moderate)' }}>
           <AlertTriangle size={18} style={{ color: 'var(--risk-moderate)', flexShrink: 0 }} />
           <div className="text-[12.5px]" style={{ color: 'var(--text)' }}>
@@ -63,7 +65,7 @@ export default function RoadDetail() {
           <div className="space-y-2 text-[12.5px]">
             <Row label="Length" value={`${road.lengthKm} km`} />
             <Row label="Last resurfaced" value={fmtDate(road.lastResurfaced)} />
-            <Row label="Excavations (14mo)" value={String(history.filter((h) => daysSince(h.date) < 425).length)} />
+            <Row label="Excavations (14mo)" value={String(history.filter((h) => { const age = daysSince(h.date); return age >= 0 && age <= 425; }).length)} />
             <Row label="Active projects" value={String(roadProjects.length)} />
             <div className="flex items-center justify-between pt-1">
               <span style={{ color: 'var(--text-faint)' }}>Risk</span>
@@ -72,12 +74,12 @@ export default function RoadDetail() {
           </div>
         </Panel>
 
-        <Panel title="Underground Utilities" className="col-span-2">
+        <Panel title="Generated Demo Utility Inventory" className="col-span-2">
           <div className="grid grid-cols-2 gap-2">
             {utilities.map((u) => (
               <div key={u.id} className="p-2.5 rounded-[4px] text-[12px] flex items-center justify-between" style={{ background: 'var(--surface-2)', border: '1px solid var(--border-soft)' }}>
                 <DeptBadge dept={u.department} color={UTIL_HEX[u.department]} />
-                <span style={{ color: 'var(--text-dim)' }}>{u.depthM}m · {u.condition}</span>
+                <span style={{ color: 'var(--text-dim)' }}>demo {u.depthM}m · {u.condition}</span>
               </div>
             ))}
           </div>
