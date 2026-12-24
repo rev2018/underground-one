@@ -92,3 +92,29 @@ The Jenkins pipeline records deployment failures and rollback events. It also tr
 ## Note
 
 This monitoring setup currently runs in the Ubuntu WSL environment and monitors the local Jenkins, Docker and Underground One application environment.
+
+## Dashboard Preview
+
+The monitoring dashboard provides a live overview of system resources, infrastructure health and deployment activity.
+
+### Sample Monitoring Snapshot
+
+| Metric    | Value |
+| CPU Usage | 20.4% |
+| RAM Usage | 43.5% |
+| Disk Usage | 0.9% |
+| Server Uptime | 3h 20m |
+| Jenkins | ACTIVE |
+| Docker | RUNNING |
+| Application | HEALTHY |
+
+### Monitoring Capabilities
+- Automatic refresh every 5 seconds.
+- Live infrastructure health checks.
+- Jenkins build and deployment tracking.
+- Failure detection and rollback monitoring.
+- Centralised event history.
+
+*Note: The values above are an example snapshot from the local Ubuntu WSL environment, not live GitHub-hosted metrics.*
+
+
