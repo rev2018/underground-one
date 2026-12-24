@@ -1,4 +1,33 @@
 
+import groovy.json.JsonOutput
+
+// Send pipeline events to the Flask monitoring dashboard.
+def sendMonitoringEvent(eventType, description, status, errorMessage = null, details = [:]) {
+    def payload = JsonOutput.toJson([
+        event_type: eventType,
+        description: description,
+        status: status,
+        error: errorMessage,
+        details: details
+    ])
+
+    writeFile file: 'monitoring-event.json', text: payload
+
+    // Monitoring failures must not interrupt the deployment pipeline.
+    sh(
+        script: '''
+            if ! curl --fail --silent --show-error --max-time 5 \
+                -X POST http://127.0.0.1:5000/api/events \
+                -H "Content-Type: application/json" \
+                --data-binary @monitoring-event.json; then
+                echo "WARNING: Could not send event to monitoring dashboard."
+            fi
+        ''',
+        returnStatus: true
+    )
+}
+
+
 pipeline {
     agent any
 
@@ -72,11 +101,42 @@ pipeline {
 
         stage('Build') {
             steps {
-                sh """
-                docker build \
-                  -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} \
-                  -t ${env.IMAGE_NAME}:latest .
-                """
+                script {
+                    sendMonitoringEvent(
+                        'BUILD',
+                        "Build #${env.BUILD_NUMBER} started",
+                        'SUCCESS',
+                        null,
+                        [build: env.BUILD_NUMBER, image: env.IMAGE_NAME]
+                    )
+
+                    sh """
+                    docker build \
+                      -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} \
+                      -t ${env.IMAGE_NAME}:latest .
+                    """
+
+                    sendMonitoringEvent(
+                        'BUILD',
+                        "Build #${env.BUILD_NUMBER} completed successfully",
+                        'SUCCESS',
+                        null,
+                        [build: env.BUILD_NUMBER, image: "${env.IMAGE_NAME}:${env.IMAGE_TAG}"]
+                    )
+                }
+            }
+            post {
+                failure {
+                    script {
+                        sendMonitoringEvent(
+                            'BUILD',
+                            "Build #${env.BUILD_NUMBER} failed",
+                            'FAILED',
+                            'Docker build stage failed',
+                            [build: env.BUILD_NUMBER]
+                        )
+                    }
+                }
             }
         }
 
@@ -85,14 +145,34 @@ pipeline {
                 expression { params.ACTION == 'deploy' }
             }
             steps {
-                sh """
-                docker rm -f ${env.CONTAINER_NAME} || true
+                script {
+                    env.DEPLOYMENT_STATUS = 'STARTED'
 
-                docker run -d --restart unless-stopped \
-                  --name ${env.CONTAINER_NAME} \
-                  -p ${params.PORT}:80 \
-                  ${env.IMAGE_NAME}:${env.IMAGE_TAG}
-                """
+                    sendMonitoringEvent(
+                        'DEPLOYMENT',
+                        "Deployment #${env.BUILD_NUMBER} started",
+                        'SUCCESS',
+                        null,
+                        [build: env.BUILD_NUMBER, port: params.PORT]
+                    )
+
+                    sh """
+                    docker rm -f ${env.CONTAINER_NAME} || true
+
+                    docker run -d --restart unless-stopped \
+                      --name ${env.CONTAINER_NAME} \
+                      -p ${params.PORT}:80 \
+                      ${env.IMAGE_NAME}:${env.IMAGE_TAG}
+                    """
+
+                    sendMonitoringEvent(
+                        'DEPLOYMENT',
+                        "New application container started",
+                        'SUCCESS',
+                        null,
+                        [build: env.BUILD_NUMBER, port: params.PORT]
+                    )
+                }
             }
         }
 
@@ -125,42 +205,96 @@ pipeline {
                     }
 
                     env.DEPLOYMENT_STATUS = 'SUCCESS'
+
+                    sendMonitoringEvent(
+                        'DEPLOYMENT',
+                        "Deployment #${env.BUILD_NUMBER} passed health checks",
+                        'SUCCESS',
+                        null,
+                        [build: env.BUILD_NUMBER, port: params.PORT]
+                    )
                 }
             }
             post {
                 failure {
                     script {
+                        env.DEPLOYMENT_STATUS = 'FAILED'
+
+                        sendMonitoringEvent(
+                            'DEPLOYMENT',
+                            "Deployment #${env.BUILD_NUMBER} failed health checks",
+                            'FAILED',
+                            'Application health check failed or simulated failure occurred',
+                            [build: env.BUILD_NUMBER, port: params.PORT]
+                        )
+
                         if (env.PREVIOUS_IMAGE?.trim()) {
                             env.ROLLBACK_STATUS = 'ROLLBACK_FAILED'
-                            env.DEPLOYMENT_STATUS = 'FAILED'
 
                             echo "Starting automatic rollback."
 
-                            sh """
-                            docker rm -f ${env.CONTAINER_NAME} || true
+                            sendMonitoringEvent(
+                                'ROLLBACK',
+                                "Rollback started for build #${env.BUILD_NUMBER}",
+                                'SUCCESS',
+                                null,
+                                [build: env.BUILD_NUMBER, previous_image: env.PREVIOUS_IMAGE, port: params.PORT]
+                            )
 
-                            docker run -d --restart unless-stopped \
-                              --name ${env.CONTAINER_NAME} \
-                              -p ${params.PORT}:80 \
-                              ${env.PREVIOUS_IMAGE}
+                            try {
+                                sh """
+                                docker rm -f ${env.CONTAINER_NAME} || true
 
-                            sleep 5
+                                docker run -d --restart unless-stopped \
+                                  --name ${env.CONTAINER_NAME} \
+                                  -p ${params.PORT}:80 \
+                                  ${env.PREVIOUS_IMAGE}
 
-                            if [ "\$(docker inspect --format='{{.State.Running}}' "\$CONTAINER_NAME")" != "true" ]; then
-                                echo "Rollback container is not running!"
-                                exit 1
-                            fi
+                                sleep 5
 
-                            curl --fail http://localhost:${params.PORT}/
-                            """
+                                if [ "\$(docker inspect --format='{{.State.Running}}' "\$CONTAINER_NAME")" != "true" ]; then
+                                    echo "Rollback container is not running!"
+                                    exit 1
+                                fi
 
-                            env.ROLLBACK_STATUS = 'SUCCESS'
-                            env.DEPLOYMENT_STATUS = 'ROLLED_BACK'
+                                curl --fail http://localhost:${params.PORT}/
+                                """
 
-                            echo "Previous version restored successfully."
+                                env.ROLLBACK_STATUS = 'SUCCESS'
+                                env.DEPLOYMENT_STATUS = 'ROLLED_BACK'
+
+                                sendMonitoringEvent(
+                                    'ROLLBACK',
+                                    "Rollback completed successfully for build #${env.BUILD_NUMBER}",
+                                    'SUCCESS',
+                                    null,
+                                    [build: env.BUILD_NUMBER, port: params.PORT]
+                                )
+
+                                echo "Previous version restored successfully."
+                            } catch (rollbackError) {
+                                env.ROLLBACK_STATUS = 'ROLLBACK_FAILED'
+
+                                sendMonitoringEvent(
+                                    'ROLLBACK',
+                                    "Rollback failed for build #${env.BUILD_NUMBER}",
+                                    'FAILED',
+                                    rollbackError.toString(),
+                                    [build: env.BUILD_NUMBER, port: params.PORT]
+                                )
+
+                                echo "ERROR: Rollback failed: ${rollbackError}"
+                            }
                         } else {
                             env.ROLLBACK_STATUS = 'NO_PREVIOUS_VERSION'
-                            env.DEPLOYMENT_STATUS = 'FAILED'
+
+                            sendMonitoringEvent(
+                                'ROLLBACK',
+                                'Rollback could not be performed: no previous version available',
+                                'FAILED',
+                                'No previous Docker image was saved',
+                                [build: env.BUILD_NUMBER, port: params.PORT]
+                            )
 
                             echo "No previous version available for rollback."
                         }
@@ -184,6 +318,30 @@ pipeline {
     }
 
     post {
+        success {
+            script {
+                sendMonitoringEvent(
+                    'PIPELINE',
+                    "Jenkins pipeline #${env.BUILD_NUMBER} completed successfully",
+                    'SUCCESS',
+                    null,
+                    [build: env.BUILD_NUMBER, action: params.ACTION]
+                )
+            }
+        }
+
+        failure {
+            script {
+                sendMonitoringEvent(
+                    'PIPELINE',
+                    "Jenkins pipeline #${env.BUILD_NUMBER} failed",
+                    'FAILED',
+                    'Jenkins pipeline finished with failure',
+                    [build: env.BUILD_NUMBER, action: params.ACTION]
+                )
+            }
+        }
+
         always {
             script {
                 if (params.ACTION == 'deploy') {
