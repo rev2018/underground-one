@@ -1,0 +1,471 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Underground One | Monitoring Dashboard</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0b1120;
+            color: #e5e7eb;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        h1 {
+            font-size: 26px;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        .overall {
+            background: #064e3b;
+            color: #6ee7b7;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+
+        .card {
+            background: #172033;
+            border: 1px solid #293449;
+            border-radius: 12px;
+            padding: 22px;
+        }
+
+        .card h3 {
+            color: #94a3b8;
+            font-size: 14px;
+            margin-bottom: 18px;
+        }
+
+        .value {
+            font-size: 30px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .details {
+            color: #94a3b8;
+            font-size: 13px;
+            line-height: 1.8;
+        }
+
+        .bar {
+            height: 8px;
+            background: #334155;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+
+        .fill {
+            height: 100%;
+            width: 0%;
+            background: #38bdf8;
+            border-radius: 10px;
+            transition: width 0.4s;
+        }
+
+        .section-title {
+            font-size: 19px;
+            margin: 25px 0 15px;
+        }
+
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+        }
+
+        .status-card {
+            background: #172033;
+            border: 1px solid #293449;
+            border-radius: 10px;
+            padding: 20px;
+        }
+
+        .status-card p {
+            color: #94a3b8;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        .status {
+            font-weight: bold;
+            color: #6ee7b7;
+        }
+
+        .bad {
+            color: #f87171;
+        }
+
+        .warning {
+            color: #fbbf24;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            background: #172033;
+            border: 1px solid #293449;
+            border-radius: 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 650px;
+            font-size: 13px;
+        }
+
+        th, td {
+            padding: 14px;
+            text-align: left;
+            border-bottom: 1px solid #293449;
+        }
+
+        th {
+            color: #94a3b8;
+            background: #1e293b;
+        }
+
+        td {
+            color: #cbd5e1;
+        }
+
+        .footer {
+            margin-top: 25px;
+            color: #64748b;
+            text-align: center;
+            font-size: 12px;
+        }
+
+        @media (max-width: 750px) {
+            body {
+                padding: 15px;
+            }
+
+            .grid, .status-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <header>
+        <div>
+            <h1>Underground One Monitoring Dashboard</h1>
+            <p class="subtitle" id="hostname">Connecting to server...</p>
+        </div>
+        <div class="overall" id="overall">CHECKING SYSTEM</div>
+    </header>
+
+    <h2 class="section-title">Server Resource Monitoring</h2>
+
+    <div class="grid">
+
+        <div class="card">
+            <h3>CPU Usage</h3>
+            <div class="value" id="cpu">--%</div>
+            <div class="bar">
+                <div class="fill" id="cpuBar"></div>
+            </div>
+            <p class="details">Processor utilisation</p>
+        </div>
+
+        <div class="card">
+            <h3>RAM Usage</h3>
+            <div class="value" id="ram">--%</div>
+            <div class="bar">
+                <div class="fill" id="ramBar"></div>
+            </div>
+            <p class="details" id="ramDetails">Loading memory...</p>
+        </div>
+
+        <div class="card">
+            <h3>Disk Usage</h3>
+            <div class="value" id="disk">--%</div>
+            <div class="bar">
+                <div class="fill" id="diskBar"></div>
+            </div>
+            <p class="details" id="diskDetails">Loading disk...</p>
+        </div>
+
+        <div class="card">
+            <h3>Network Activity</h3>
+            <div class="value" style="font-size:20px" id="network">Loading...</div>
+            <p class="details" id="networkRates">Calculating transfer rates...</p>
+        </div>
+
+        <div class="card">
+            <h3>Server Uptime</h3>
+            <div class="value" style="font-size:23px" id="uptime">--</div>
+            <p class="details">Time since system startup</p>
+        </div>
+
+        <div class="card">
+            <h3>Last Updated</h3>
+            <div class="value" style="font-size:19px" id="updated">--</div>
+            <p class="details">Automatic refresh: 5 seconds</p>
+        </div>
+
+    </div>
+
+    <h2 class="section-title">Infrastructure & Application Status</h2>
+
+    <div class="status-grid">
+
+        <div class="status-card">
+            <p>Jenkins Service</p>
+            <div class="status" id="jenkins">CHECKING</div>
+        </div>
+
+        <div class="status-card">
+            <p>Underground One Docker Container</p>
+            <div class="status" id="docker">CHECKING</div>
+        </div>
+
+        <div class="status-card">
+            <p>Application Health</p>
+            <div class="status" id="application">CHECKING</div>
+        </div>
+
+    </div>
+
+    <h2 class="section-title">Event & Deployment History</h2>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Event Type</th>
+                    <th>Description</th>
+                    <th>Status</th>
+                    <th>Error Details</th>
+                </tr>
+            </thead>
+            <tbody id="eventTable">
+                <tr>
+                    <td colspan="5">Loading events...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="footer">
+        Underground One Infrastructure Monitoring
+    </div>
+
+</div>
+
+<script>
+    function formatBytes(bytes) {
+        if (bytes === 0) return "0 B";
+
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        const index = Math.floor(Math.log(bytes) / Math.log(1024));
+
+        return (bytes / Math.pow(1024, index)).toFixed(2)
+            + " " + units[index];
+    }
+
+    function setBar(id, value) {
+        const bar = document.getElementById(id);
+        bar.style.width = Math.min(100, Math.max(0, value)) + "%";
+        bar.style.background = value >= 90 ? "#ef4444" : "#38bdf8";
+    }
+
+    function setStatus(id, value) {
+        const element = document.getElementById(id);
+        element.textContent = String(value).toUpperCase();
+
+        element.className = "status";
+
+        if (["ACTIVE", "RUNNING", "HEALTHY"].includes(
+            String(value).toUpperCase()
+        )) {
+            element.classList.add("status");
+        } else {
+            element.classList.add("bad");
+        }
+    }
+
+    function formatUptime(seconds) {
+        const days = Math.floor(seconds / 86400);
+        const hours = Math.floor((seconds % 86400) / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+
+        return `${days}d ${hours}h ${minutes}m`;
+    }
+
+    async function updateMetrics() {
+        try {
+            const response = await fetch("/api/metrics");
+
+            if (!response.ok) {
+                throw new Error("Metrics request failed");
+            }
+
+            const data = await response.json();
+
+            document.getElementById("hostname").textContent =
+                "Server: " + data.hostname;
+
+            document.getElementById("cpu").textContent =
+                data.cpu_percent + "%";
+
+            setBar("cpuBar", data.cpu_percent);
+
+            document.getElementById("ram").textContent =
+                data.ram.percent + "%";
+
+            setBar("ramBar", data.ram.percent);
+
+            document.getElementById("ramDetails").textContent =
+                `Used: ${data.ram.used} GB | Available: ${data.ram.free} GB | Total: ${data.ram.total} GB`;
+
+            document.getElementById("disk").textContent =
+                data.disk.percent + "%";
+
+            setBar("diskBar", data.disk.percent);
+
+            document.getElementById("diskDetails").textContent =
+                `Used: ${data.disk.used} GB | Free: ${data.disk.free} GB | Total: ${data.disk.total} GB`;
+
+            document.getElementById("network").textContent =
+                `Sent: ${formatBytes(data.network.bytes_sent)} | Received: ${formatBytes(data.network.bytes_received)}`;
+
+            document.getElementById("networkRates").textContent =
+                `Upload: ${data.network.sent_rate_mb_s} MB/s | Download: ${data.network.received_rate_mb_s} MB/s`;
+
+            document.getElementById("uptime").textContent =
+                formatUptime(data.uptime_seconds);
+
+            document.getElementById("updated").textContent =
+                data.timestamp;
+
+            setStatus("jenkins", data.jenkins_status);
+            setStatus("docker", data.docker_container_status);
+            setStatus("application", data.application_status);
+
+            const healthy =
+                data.jenkins_status === "active" &&
+                data.docker_container_status === "running" &&
+                data.application_status === "healthy";
+
+            const overall = document.getElementById("overall");
+
+            overall.textContent = healthy
+                ? "ALL SYSTEMS OPERATIONAL"
+                : "CHECK SYSTEM STATUS";
+
+            overall.style.background = healthy ? "#064e3b" : "#7f1d1d";
+
+        } catch (error) {
+            document.getElementById("overall").textContent =
+                "MONITORING CONNECTION ERROR";
+
+            console.error(error);
+        }
+    }
+
+    async function updateLogs() {
+        try {
+            const response = await fetch("/api/logs");
+
+            if (!response.ok) {
+                throw new Error("Log request failed");
+            }
+
+            const events = await response.json();
+            const table = document.getElementById("eventTable");
+
+            table.innerHTML = "";
+
+            if (!events.length) {
+                table.innerHTML =
+                    '<tr><td colspan="5">No events recorded yet.</td></tr>';
+                return;
+            }
+
+            events.forEach(event => {
+                const row = document.createElement("tr");
+
+                const values = [
+                    event.timestamp,
+                    event.event_type,
+                    event.description,
+                    event.status,
+                    event.error || "-"
+                ];
+
+                values.forEach(value => {
+                    const cell = document.createElement("td");
+                    cell.textContent = value;
+                    row.appendChild(cell);
+                });
+
+                const statusCell = row.children[3];
+
+                if (event.status === "FAILED") {
+                    statusCell.classList.add("bad");
+                } else if (event.status === "WARNING") {
+                    statusCell.classList.add("warning");
+                }
+
+                table.appendChild(row);
+            });
+
+        } catch (error) {
+            console.error("Could not load event history:", error);
+        }
+    }
+
+    async function refreshDashboard() {
+        await updateMetrics();
+        await updateLogs();
+    }
+
+    refreshDashboard();
+    setInterval(refreshDashboard, 5000);
+</script>
+
+</body>
+</html>
