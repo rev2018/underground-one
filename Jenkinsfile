@@ -37,10 +37,6 @@ pipeline {
     environment {
         IMAGE_NAME = 'underground-one'
         CONTAINER_NAME = 'underground-one-container'
-        IMAGE_TAG = ''
-        PREVIOUS_IMAGE = ''
-        DEPLOYMENT_STATUS = 'NOT_STARTED'
-        ROLLBACK_STATUS = 'NOT_REQUIRED'
     }
 
     triggers {
@@ -57,16 +53,13 @@ pipeline {
         stage('Variables') {
             steps {
                 script {
-                    // Use the commit hash already supplied by Jenkins Git plugin.
-                    def commitHash = env.GIT_COMMIT
+                    // These variables are deliberately NOT declared in the environment block.
+                    env.IMAGE_TAG = env.GIT_COMMIT.substring(0, 12)
+                    env.PREVIOUS_IMAGE = ''
+                    env.DEPLOYMENT_STATUS = 'NOT_STARTED'
+                    env.ROLLBACK_STATUS = 'NOT_REQUIRED'
 
-                    if (!commitHash?.trim()) {
-                        error('Jenkins did not provide GIT_COMMIT. Check the Git SCM configuration.')
-                    }
-
-                    env.IMAGE_TAG = commitHash.trim().take(12)
-
-                    echo "Git Commit: ${commitHash}"
+                    echo "Git Commit: ${env.GIT_COMMIT}"
                     echo "Image: ${env.IMAGE_NAME}"
                     echo "Image Tag: ${env.IMAGE_TAG}"
                     echo "Action: ${params.ACTION}"
@@ -82,7 +75,6 @@ pipeline {
             }
             steps {
                 script {
-                    // Capture the actual image ID of the currently running container.
                     def previousImage = sh(
                         script: 'docker inspect --format="{{.Image}}" "$CONTAINER_NAME" 2>/dev/null || true',
                         returnStdout: true
@@ -102,7 +94,8 @@ pipeline {
                         )
                     } else {
                         env.PREVIOUS_IMAGE = ''
-                        echo 'No previous running deployment found.'
+
+                        echo 'No previous deployment found.'
 
                         sendMonitoringEvent(
                             'BACKUP',
@@ -136,10 +129,14 @@ pipeline {
                         "Build #${env.BUILD_NUMBER} completed successfully",
                         'SUCCESS',
                         null,
-                        [build: env.BUILD_NUMBER, image: "${env.IMAGE_NAME}:${env.IMAGE_TAG}"]
+                        [
+                            build: env.BUILD_NUMBER,
+                            image: "${env.IMAGE_NAME}:${env.IMAGE_TAG}"
+                        ]
                     )
                 }
             }
+
             post {
                 failure {
                     script {
@@ -245,7 +242,10 @@ pipeline {
                                 "Rollback started for build #${env.BUILD_NUMBER}",
                                 'WARNING',
                                 null,
-                                [previous_image: env.PREVIOUS_IMAGE, build: env.BUILD_NUMBER]
+                                [
+                                    previous_image: env.PREVIOUS_IMAGE,
+                                    build: env.BUILD_NUMBER
+                                ]
                             )
 
                             try {
