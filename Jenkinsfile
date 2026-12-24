@@ -29,9 +29,23 @@ pipeline {
     agent any
 
     parameters {
-        choice(name: 'ACTION', choices: ['build', 'deploy'], description: 'Pipeline action')
-        choice(name: 'PORT', choices: ['8080', '8082'], description: 'Deployment port')
-        booleanParam(name: 'SIMULATE_FAILURE', defaultValue: false, description: 'Test automatic rollback')
+        choice(
+            name: 'ACTION',
+            choices: ['build', 'deploy'],
+            description: 'Pipeline action'
+        )
+
+        choice(
+            name: 'PORT',
+            choices: ['8080', '8082'],
+            description: 'Deployment port'
+        )
+
+        booleanParam(
+            name: 'SIMULATE_FAILURE',
+            defaultValue: false,
+            description: 'Test automatic rollback'
+        )
     }
 
     environment {
@@ -39,7 +53,7 @@ pipeline {
         CONTAINER_NAME = 'underground-one-container'
         IMAGE_TAG = ''
         PREVIOUS_IMAGE = ''
-        DEPLOYMENT_STATUS = 'STARTED'
+        DEPLOYMENT_STATUS = 'NOT_STARTED'
         ROLLBACK_STATUS = 'NOT_REQUIRED'
     }
 
@@ -58,9 +72,10 @@ pipeline {
         stage('Variables') {
             steps {
                 script {
-                    sh 'git rev-parse --short=12 HEAD > .image_tag'
-
-                    env.IMAGE_TAG = readFile('.image_tag').trim()
+                    env.IMAGE_TAG = sh(
+                        script: 'git rev-parse --short=12 HEAD',
+                        returnStdout: true
+                    ).trim()
 
                     if (!env.IMAGE_TAG) {
                         error('Could not determine Git commit image tag.')
@@ -81,33 +96,34 @@ pipeline {
             }
             steps {
                 script {
-                    def result = sh(
-                        script: '''
-                            docker inspect --format='{{.Image}}' "$CONTAINER_NAME" > .previous_image
-                        ''',
+                    def backupResult = sh(
+                        script: 'docker inspect --format="{{.Image}}" "$CONTAINER_NAME"',
                         returnStatus: true
                     )
 
-                    if (result == 0) {
-                        env.PREVIOUS_IMAGE = readFile('.previous_image').trim()
+                    if (backupResult == 0) {
+                        env.PREVIOUS_IMAGE = sh(
+                            script: 'docker inspect --format="{{.Image}}" "$CONTAINER_NAME"',
+                            returnStdout: true
+                        ).trim()
 
-                        if (env.PREVIOUS_IMAGE) {
-                            echo "Previous image saved: ${env.PREVIOUS_IMAGE}"
-
-                            sendMonitoringEvent(
-                                'BACKUP',
-                                'Previous Docker image saved successfully',
-                                'SUCCESS',
-                                null,
-                                [previous_image: env.PREVIOUS_IMAGE]
-                            )
-                        } else {
-                            error('Previous image ID was empty.')
+                        if (!env.PREVIOUS_IMAGE) {
+                            error('Previous Docker image ID was empty.')
                         }
-                    } else {
-                        echo 'No previous deployment found.'
 
+                        echo "Previous image saved: ${env.PREVIOUS_IMAGE}"
+
+                        sendMonitoringEvent(
+                            'BACKUP',
+                            'Previous Docker image saved successfully',
+                            'SUCCESS',
+                            null,
+                            [previous_image: env.PREVIOUS_IMAGE]
+                        )
+
+                    } else {
                         env.PREVIOUS_IMAGE = ''
+                        echo 'No previous deployment found.'
 
                         sendMonitoringEvent(
                             'BACKUP',
@@ -127,7 +143,10 @@ pipeline {
                         "Build #${env.BUILD_NUMBER} started",
                         'SUCCESS',
                         null,
-                        [build: env.BUILD_NUMBER, image_tag: env.IMAGE_TAG]
+                        [
+                            build: env.BUILD_NUMBER,
+                            image_tag: env.IMAGE_TAG
+                        ]
                     )
 
                     sh """
@@ -141,10 +160,14 @@ pipeline {
                         "Build #${env.BUILD_NUMBER} completed successfully",
                         'SUCCESS',
                         null,
-                        [build: env.BUILD_NUMBER, image: "${env.IMAGE_NAME}:${env.IMAGE_TAG}"]
+                        [
+                            build: env.BUILD_NUMBER,
+                            image: "${env.IMAGE_NAME}:${env.IMAGE_TAG}"
+                        ]
                     )
                 }
             }
+
             post {
                 failure {
                     script {
@@ -173,7 +196,10 @@ pipeline {
                         "Deployment #${env.BUILD_NUMBER} started",
                         'SUCCESS',
                         null,
-                        [build: env.BUILD_NUMBER, port: params.PORT]
+                        [
+                            build: env.BUILD_NUMBER,
+                            port: params.PORT
+                        ]
                     )
 
                     sh """
@@ -190,7 +216,10 @@ pipeline {
                         'New application container started',
                         'SUCCESS',
                         null,
-                        [build: env.BUILD_NUMBER, port: params.PORT]
+                        [
+                            build: env.BUILD_NUMBER,
+                            port: params.PORT
+                        ]
                     )
                 }
             }
@@ -224,7 +253,10 @@ pipeline {
                         "Deployment #${env.BUILD_NUMBER} passed health checks",
                         'SUCCESS',
                         null,
-                        [build: env.BUILD_NUMBER, port: params.PORT]
+                        [
+                            build: env.BUILD_NUMBER,
+                            port: params.PORT
+                        ]
                     )
                 }
             }
@@ -239,7 +271,10 @@ pipeline {
                             "Deployment #${env.BUILD_NUMBER} failed",
                             'FAILED',
                             'Health check failed or simulated failure occurred',
-                            [build: env.BUILD_NUMBER, port: params.PORT]
+                            [
+                                build: env.BUILD_NUMBER,
+                                port: params.PORT
+                            ]
                         )
 
                         if (env.PREVIOUS_IMAGE?.trim()) {
@@ -250,7 +285,10 @@ pipeline {
                                 "Rollback started for build #${env.BUILD_NUMBER}",
                                 'WARNING',
                                 null,
-                                [previous_image: env.PREVIOUS_IMAGE, build: env.BUILD_NUMBER]
+                                [
+                                    previous_image: env.PREVIOUS_IMAGE,
+                                    build: env.BUILD_NUMBER
+                                ]
                             )
 
                             try {
@@ -343,7 +381,10 @@ pipeline {
                     "Jenkins pipeline #${env.BUILD_NUMBER} completed successfully",
                     'SUCCESS',
                     null,
-                    [build: env.BUILD_NUMBER, action: params.ACTION]
+                    [
+                        build: env.BUILD_NUMBER,
+                        action: params.ACTION
+                    ]
                 )
             }
         }
@@ -355,7 +396,10 @@ pipeline {
                     "Jenkins pipeline #${env.BUILD_NUMBER} failed",
                     'FAILED',
                     'Jenkins pipeline execution failed',
-                    [build: env.BUILD_NUMBER, action: params.ACTION]
+                    [
+                        build: env.BUILD_NUMBER,
+                        action: params.ACTION
+                    ]
                 )
             }
         }
@@ -375,7 +419,10 @@ pipeline {
                         echo "Port: ${params.PORT}" >> deployment.log
                     """
 
-                    archiveArtifacts artifacts: 'deployment.log', allowEmptyArchive: true
+                    archiveArtifacts(
+                        artifacts: 'deployment.log',
+                        allowEmptyArchive: true
+                    )
 
                     echo 'Deployment log saved and archived.'
                 }
